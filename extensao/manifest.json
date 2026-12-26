@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube em grafo",
+  "version": "0.8.1",
+  "description": "Mostra a home do YouTube como um mapa de vídeos ligados por assunto. Tudo é calculado no seu computador.",
+  "icons": {
+    "48": "icones/icone.svg",
+    "96": "icones/icone.svg"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "assuntos.js",
+        "sentido.js",
+        "youtube.js",
+        "resumo.js",
+        "estilo.js",
+        "filtros.js",
+        "ideias.js",
+        "extras.js",
+        "grafo.js",
+        "inicio.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "modelo/*"
+      ],
+      "matches": [
+        "https://www.youtube.com/*"
+      ]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "youtube-em-grafo@pandora.local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      },
+      "update_url": "https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/updates.json"
+    }
+  },
+  "background": {
+    "scripts": [
+      "fundo.js"
+    ]
+  },
+  "action": {
+    "default_title": "Alternar YouTube e grafo",
+    "default_icon": "icones/icone.svg",
+    "default_area": "navbar"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      },
+      "description": "Alternar YouTube e grafo"
+    }
+  }
+}

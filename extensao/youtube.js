@@ -1,0 +1,156 @@
+/* Lê vídeos do YouTube: da home já carregada na página e das páginas de vídeo e de busca. */
+var YouTube = (() => {
+  const texto = o => !o ? '' : typeof o === 'string' ? o : o.content ?? o.simpleText ?? (o.runs ? o.runs.map(r => r.text).join('') : '');
+  const segundos = s => s.split(':').reduce((a, b) => a * 60 + +b, 0);
+  function numero(s) {
+    const m = s.toLowerCase().match(/([\d.,\s\u00a0]*\d)\s*(mil(?!h)|mi|k|m|bi|b|lakh|crore)?/); if (!m) return 0;
+    const mult = {mil: 1e3, k: 1e3, mi: 1e6, m: 1e6, bi: 1e9, b: 1e9, lakh: 1e5, crore: 1e7}[m[2]];
+    return mult ? parseFloat(m[1].replace(/\s/g, '').replace(',', '.')) * mult : +m[1].replace(/\D/g, '');
+  }
+  const VISTO = /"[a-z]*(ProgressBar|ResumePlayback)[a-z]*"/i; // a barrinha vermelha embaixo da capa
+  const acha = (o, k) => { if (!o || typeof o !== 'object') return; if (k in o) return o[k]; for (const x in o) { const r = acha(o[x], k); if (r !== undefined) return r; } };
+  // foto e endereço do canal, e quanto do vídeo já foi visto (0 a 1)
+  const foto = o => { const u = acha(o, 'avatarViewModel')?.image?.sources?.[0]?.url || acha(o, 'thumbnails')?.[0]?.url || ''; return /^https:\/\/yt3\./.test(u) ? u : ''; };
+  const casaDoCanal = o => { const u = acha(o, 'canonicalBaseUrl') || ''; return /^\/(@|channel\/)/.test(u) ? u : ''; };
+  const andamento = o => { const n = acha(o, 'percentDurationWatched') ?? acha(o, 'startPercent'); return n ? Math.min(1, n / 100) : 0; };
+  function deLockup(l) {
+    if (l.contentType && l.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return null;
+    const m = l.metadata?.lockupMetadataViewModel, linhas = m?.metadata?.contentMetadataViewModel?.metadataRows || [];
+    const partes = linhas.map(r => (r.metadataParts || []).map(p => texto(p.text)).filter(Boolean)).filter(r => r.length);
+    let dur = ''; (function w(o) { if (dur || !o || typeof o !== 'object') return; const t = o.thumbnailBadgeViewModel?.text; if (t && /^\d+(:\d\d)+$/.test(t)) dur = t; else Object.values(o).forEach(w); })(l.contentImage);
+    const visto = VISTO.test(JSON.stringify(l.contentImage || {}));
+    // na página do próprio canal não vem o nome dele, só visualizações e data
+    const semCanal = partes.length === 1 && partes[0].length > 1 && /\d/.test(partes[0][0]);
+    return {id: l.contentId, t: texto(m?.title), c: semCanal ? '' : partes[0]?.[0] || '', meta: semCanal ? partes[0] : partes.slice(1).flat(), dur, visto, prog: visto ? andamento(l.contentImage) : 0, foto: foto(m?.image), casa: casaDoCanal(m?.metadata) || casaDoCanal(m?.image)};
+  }
+  const deRenderer = r => ({id: r.videoId, t: texto(r.title), c: texto(r.ownerText || r.longBylineText || r.shortBylineText), meta: [texto(r.shortViewCountText || r.viewCountText), texto(r.publishedTimeText)].filter(Boolean), dur: texto(r.lengthText), visto: VISTO.test(JSON.stringify(r.thumbnailOverlays || [])), prog: andamento(r.thumbnailOverlays), foto: foto(r.channelThumbnailSupportedRenderers || r.avatar), casa: casaDoCanal(r.ownerText || r.longBylineText || r.shortBylineText)});
+  function arruma(v) {
+    if (!v || !/^[\w-]{11}$/.test(v.id || '') || !v.t) return null;
+    const d = v.dur ? segundos(v.dur) : 0, vistas = v.meta.find(x => /\d/.test(x)) || '';
+    const quando = v.meta.find(x => /\d.*\b(ago|atrás)\b|\bh(á|ace)\s+\d|ontem|yesterday/i.test(x)) || '';
+    return {quando, visto: !!v.visto, prog: v.prog || 0, foto: v.foto || '', casa: v.casa || '', id: v.id, t: v.t.replace(/\s+/g, ' ').trim(), c: v.c.trim(), meta: v.meta.slice(0, 2).map((x, i) => !i && /^[\d.,\s\u00a0]+(mil|mi|bi|k|m|b)?$/i.test(x) ? x + ' visualizações' : x).join(', '), dur: v.dur, d, v: numero(vistas)};
+  }
+  function achar(raiz) {
+    const r = new Map();
+    (function w(o) {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) return o.forEach(w);
+      for (const k in o) {
+        if (k === 'adSlotRenderer' || k === 'reelShelfRenderer') continue;
+        const v = k === 'lockupViewModel' ? deLockup(o[k]) : k === 'videoRenderer' || k === 'compactVideoRenderer' ? deRenderer(o[k]) : undefined;
+        if (v === undefined) w(o[k]); else { const a = arruma(v); if (a && !r.has(a.id)) r.set(a.id, a); }
+      }
+    })(raiz);
+    return [...r.values()];
+  }
+  // lê o que está escrito na tela: muda bem menos que os dados internos da página
+  function textos(raiz) {
+    const r = [], w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const t = w.currentNode.nodeValue.trim(); if (t && /[\p{L}\p{N}]/u.test(t)) r.push(t); } return r;
+  }
+  function daTela(el) {
+    if (el.querySelector('ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer')) return null;
+    const links = [...el.querySelectorAll('a[href*="/watch?v="]')], a = links.find(x => x.closest('h3') || x.id === 'video-title-link'); if (!a) return null;
+    const u = new URL(a.href, location.origin); if (u.searchParams.has('list')) return null; // mixes e playlists ficam de fora
+    const donos = [...el.querySelectorAll('a[href^="/@"], a[href^="/channel/"]')], canal = donos.map(x => x.textContent.trim()).find(Boolean) || '';
+    const barra = el.querySelector('ytd-thumbnail-overlay-resume-playback-renderer #progress, [class*="ProgressBarHostWatchedProgressBarSegment"], [class*="OverlayProgressBar"] [style*="width"]');
+    const linha = el.querySelector('yt-content-metadata-view-model, .ytContentMetadataViewModelHost, #metadata-line'), info = linha ? textos(linha).filter(t => t !== canal) : [];
+    const dur = links.filter(x => x !== a).flatMap(textos).find(t => /^\d+(:\d\d)+$/.test(t)) || '';
+    return arruma({id: u.searchParams.get('v'), t: (el.querySelector('h3') || a).textContent, c: canal || info.shift() || '', meta: info, dur, prog: (parseFloat(barra?.style.width) || 0) / 100, foto: [...el.querySelectorAll('img[src^="https://yt3."]')][0]?.src || '', casa: donos[0]?.getAttribute('href').split('?')[0] || '', visto: !!el.querySelector('ytd-thumbnail-overlay-resume-playback-renderer, yt-thumbnail-overlay-progress-bar-view-model, [class*="OverlayProgressBar"]')});
+  }
+  function home() {
+    const r = new Map();
+    for (const el of document.querySelectorAll('ytd-browse[page-subtype="home"] ytd-rich-item-renderer')) { const v = daTela(el); if (v && !r.has(v.id)) r.set(v.id, v); }
+    return [...r.values()];
+  }
+  // acha o objeto depois de "ytInitialData =" contando chaves, sem executar nada
+  function inicial(html) {
+    const m = /ytInitialData["'\]]*\s*=\s*(?=\{)/.exec(html); if (!m) return null;
+    const i = m.index + m[0].length; let n = 0, s = false;
+    for (let j = i; j < html.length; j++) {
+      const c = html[j];
+      if (s) { if (c === '\\') j++; else if (c === '"') s = false; }
+      else if (c === '"') s = true; else if (c === '{') n++; else if (c === '}' && !--n) return JSON.parse(html.slice(i, j + 1));
+    }
+    return null;
+  }
+  /* Idioma em que o vídeo foi feito. O YouTube marca com final .4 a faixa de áudio original; as outras são dublagem.
+     Sem faixa marcada, serve a legenda automática, desde que haja uma só: em vídeo dublado vem uma por dublagem. */
+  function falaDe(html) {
+    const m = /"audioTrack":\{"displayName":"[^"]*","id":"([a-z]{2,3})[^".]*\.4"/.exec(html); if (m) return m[1];
+    const s = new Set([...html.matchAll(/"vssId":"a\.([a-z]{2,3})/g)].map(x => x[1])); return s.size === 1 ? [...s][0] : '';
+  }
+  // o título como o autor escreveu, sem a tradução automática. Resposta de menos de 1 KB
+  async function original(id) {
+    const r = await fetch('/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), {credentials: 'omit'}); if (!r.ok) throw Object.assign(new Error(r.status), {status: r.status}); return (await r.json()).title || '';
+  }
+  // só o começo da página do vídeo: para de baixar assim que passa da parte das faixas de áudio
+  async function fala(id) {
+    const r = await fetch('/watch?v=' + id, {credentials: 'omit'}); if (!r.ok) throw Object.assign(new Error(r.status), {status: r.status}); const l = r.body.getReader(), d = new TextDecoder(); let html = '';
+    for (;;) { const {done, value} = await l.read(); if (done) break; html += d.decode(value, {stream: true}); if (html.includes('"publishDate":"', Math.max(0, html.length - value.length - 20))) { l.cancel(); break; } }
+    return falaDe(html);
+  }
+  /* Freio: no máximo duas páginas por vez, com um respiro entre elas. Pedido demais faz o YouTube exigir verificação de robô;
+     quando ele recusa, a extensão para de pedir por um tempo em vez de insistir. */
+  const VAGAS = 2, RESPIRO = 250, PAUSA = 90000; let andando = 0, ultimo = 0, parado = 0; const espera = [];
+  const cansado = () => Date.now() < parado;
+  function chamar() {
+    if (!espera.length || andando >= VAGAS) return; andando++; const vai = espera.shift(), falta = Math.max(0, ultimo + RESPIRO - Date.now()); ultimo = Date.now() + falta;
+    setTimeout(() => vai().finally(() => { andando--; chamar(); }), falta);
+  }
+  const pedir = url => new Promise((ok, nao) => {
+    espera.push(async () => {
+      if (cansado()) return nao(Object.assign(new Error('pausa'), {pausa: true}));
+      // a verificação fica em outro endereço, que a página não pode ler: por isso o redirecionamento é tratado como recusa
+      try { const r = await fetch(url, {credentials: 'include', redirect: 'manual'}); if (r.type === 'opaqueredirect' || r.status === 429) { parado = Date.now() + PAUSA; throw Object.assign(new Error('pausa'), {pausa: true}); } if (!r.ok) throw new Error(r.status); ok(await r.text()); } catch (e) { nao(e); }
+    }); chamar();
+  });
+  async function pagina(url, extra = {}) {
+    const html = await pedir(url), d = inicial(html); if (!d) throw new Error('sem dados'); extra.logado = /"LOGGED_IN":true/.test(html);
+    // a página do vídeo traz o que a home esconde: o dia exato e o idioma falado
+    extra.data = Date.parse(/"(?:publishDate|uploadDate)":"(\d{4}-[^"]+)"/.exec(html)?.[1]) || 0; extra.fala = falaDe(html); if (extra.id) try { extra.resumo = Resumo.de(html, d); } catch (e) { console.warn('[YouTube em grafo] resumo', e); } return d;
+  }
+  const relacionados = async id => { const extra = {id}, d = await pagina('/watch?v=' + id, extra), l = achar(d.contents?.twoColumnWatchNextResults?.secondaryResults || d).filter(v => v.id !== id); return Object.assign(l, {extra}); };
+  const buscar = async q => achar((await pagina('/results?search_query=' + encodeURIComponent(q))).contents);
+  /* Descrição, tags, categoria e dia exato de um vídeo, numa resposta de uns 4 KB (a página inteira passa de 1 MB). Não toca nada nem entra no histórico.
+     Tem fila e pausa próprias: se o YouTube recusar só isto, o mapa segue com os títulos e a busca de parecidos continua funcionando. */
+  const LEVES = 2, FOLGA = 250, HORA = 3600000, naFila = []; let lendo = 0, vez = 0, leveParado = 0;
+  // a pausa vale também para a próxima visita: insistir só piora
+  const lembraPausa = typeof browser === 'undefined' ? Promise.resolve() : browser.storage.local.get({leveParado: 0}).then(r => { leveParado = Math.max(leveParado, r.leveParado); }, () => {});
+  function pararLeve() { if (Date.now() >= leveParado) { leveParado = Date.now() + HORA; if (typeof browser !== 'undefined') browser.storage.local.set({leveParado}).catch(() => {}); } return Object.assign(new Error('pausa'), {pausa: true}); }
+  function chamarLeve() {
+    if (!naFila.length || lendo >= LEVES) return; lendo++; const vai = naFila.shift(), falta = Date.now() < leveParado ? 0 : Math.max(0, vez + FOLGA - Date.now()); vez = Date.now() + falta;
+    setTimeout(() => vai().finally(() => { lendo--; chamarLeve(); }), falta);
+  }
+  const detalhes = (id, ja) => new Promise((ok, nao) => {
+    naFila[ja ? 'unshift' : 'push'](async () => {
+      await lembraPausa;
+      if (cansado() || Date.now() < leveParado) return nao(Object.assign(new Error('pausa'), {pausa: true}));
+      try {
+        const r = await fetch('/youtubei/v1/player?prettyPrint=false', {method: 'POST', credentials: 'omit', redirect: 'manual', headers: {'content-type': 'application/json'}, body: JSON.stringify({context: {client: {clientName: 'WEB', clientVersion: '2.20261220.00.00', hl: 'pt', gl: 'BR'}}, videoId: id})});
+        if (r.type === 'opaqueredirect' || r.status === 429) throw pararLeve(); if (!r.ok) throw new Error(r.status);
+        const j = await r.json(), d = j.videoDetails, m = j.microformat?.playerMicroformatRenderer || {};
+        // sem os dados do vídeo: ou ele saiu do ar, ou o YouTube quer confirmar que não é um robô (vem com código 200). Nos dois casos não há o que guardar
+        if (!d) throw j.playabilityStatus?.status === 'ERROR' ? new Error('fora do ar') : pararLeve();
+        ok({...Resumo.pistas({titulo: d.title, desc: d.shortDescription, tags: d.keywords, cat: m.category}), data: Date.parse(m.publishDate || m.uploadDate) || 0});
+      } catch (e) { nao(e); }
+    }); chamarLeve();
+  });
+  /* ---------- outras origens do mapa ---------- */
+  const listar = async url => { const extra = {}, d = await pagina(url, extra); return Object.assign(achar(d.contents || d), {extra, titulo: texto(acha(d.header, 'pageTitle')) || texto(d.metadata?.playlistMetadataRenderer?.title)}); };
+  const inscricoes = () => listar('/feed/subscriptions'), playlist = id => listar('/playlist?list=' + encodeURIComponent(id));
+  const idDePlaylist = s => /[?&]list=([\w-]{10,})/.exec(s)?.[1] || (/^\s*((?:PL|UU|FL|OL|LL)[\w-]{10,})\s*$/.exec(s)?.[1] ?? '');
+  async function minhasPlaylists() {
+    const extra = {}, d = await pagina('/feed/playlists', extra), r = new Map();
+    (function w(o) { if (!o || typeof o !== 'object') return; const l = o.lockupViewModel; if (l?.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST' && l.contentId) r.set(l.contentId, texto(l.metadata?.lockupMetadataViewModel?.title)); else Object.values(o).forEach(w); })(d.contents);
+    return Object.assign([...r].filter(x => x[1]).map(([id, nome]) => ({id, nome})), {extra});
+  }
+  // o histórico vem separado por dia: "Hoje", "Ontem", "segunda-feira", "20 de dez."
+  async function historico() {
+    const extra = {}, d = await pagina('/feed/history', extra), dias = [];
+    (function w(o) { if (!o || typeof o !== 'object') return; const s = o.itemSectionRenderer; if (!s) return void Object.values(o).forEach(w); const v = achar(s.contents); if (v.length) dias.push({dia: texto(acha(s.header, 'title')), videos: v}); })(d.contents);
+    return Object.assign(dias, {extra});
+  }
+  async function doCanal(casa, nome) { if (!/^\/(@[^/?#]+|channel\/[\w-]+)$/.test(casa)) return []; return (await listar(casa + '/videos')).map(v => ({...v, c: v.c || nome, casa: v.casa || casa})); }
+  return {cansado, detalhes, inscricoes, playlist, idDePlaylist, minhasPlaylists, historico, doCanal, home, relacionados, buscar, original, fala, falaDe, achar, inicial, numero};
+})();
+if (typeof module !== 'undefined') module.exports = YouTube;

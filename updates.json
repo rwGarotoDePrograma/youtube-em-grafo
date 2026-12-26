@@ -1,0 +1,18 @@
+{
+  "addons": {
+    "youtube-em-grafo@pandora.local": {
+      "updates": [
+        {
+          "version": "0.8.1",
+          "update_link": "https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/youtube-em-grafo-0.8.1.xpi",
+          "update_hash": "sha256:9e62c66089be4d3a2c128d3f51b45bf8337e31dc42bf74d751ea772cd42b07b2",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "128.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

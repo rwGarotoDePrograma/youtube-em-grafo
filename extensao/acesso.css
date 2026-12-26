@@ -1,0 +1,9 @@
+body{margin:0;min-height:100vh;display:grid;align-items:center;background:#14110e;color:#efe7dc;font:16px/1.5 system-ui,sans-serif}
+main{max-width:430px;padding:32px;margin-left:12vw}
+img{width:48px;height:48px}
+h1{font-size:30px;line-height:1.15;margin:20px 0 10px;font-weight:650}
+p{margin:0 0 24px;color:#b9ac9b}
+button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:8px;background:#efe7dc;color:#14110e;cursor:pointer}
+button:hover{background:#fff}button:focus-visible{outline:2px solid #e8a23d;outline-offset:3px}
+#aviso{margin-top:18px}
+@media(max-width:640px){main{margin-left:0;padding:24px}}

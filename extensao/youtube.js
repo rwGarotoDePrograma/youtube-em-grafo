@@ -135,6 +135,42 @@ var YouTube = (() => {
       } catch (e) { nao(e); }
     }); chamarLeve();
   });
+  /* ---------- o seu voto, também no YouTube ----------
+     Quem faz o pedido é a própria página do YouTube, do jeito que faria se você clicasse nela. A extensão não lê nem guarda nada do seu login.
+     "Não tenho interesse" e "Não recomendar o canal" só existem no menu dos vídeos que o YouTube pôs na sua home. */
+  const daPagina = () => window.wrappedJSObject || window;
+  const logado = () => { try { return !!daPagina().ytcfg.get('LOGGED_IN'); } catch { return false; } };
+  const MENU = {menos: /^(não tenho interesse|not interested|no me interesa)$/i, canal: /^(não recomendar (o |este |esse )?canal|don.t recommend (this )?channel|no recomendar (el |este )?canal)$/i}, DESFAZER = /^(desfazer|undo|deshacer)$/i;
+  const respira = ms => new Promise(r => setTimeout(r, ms)), ate = async (f, ms) => { for (const fim = Date.now() + ms; ;) { const r = f(); if (r || Date.now() > fim) return r; await respira(60); } };
+  const itensDoMenu = () => [...document.querySelectorAll('ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer')].filter(e => e.getBoundingClientRect().width > 0);
+  async function fecharMenu() {
+    if (!itensDoMenu().length) return true; document.body.click(); if (await ate(() => !itensDoMenu().length, 500)) return true;
+    for (const d of document.querySelectorAll('ytd-popup-container tp-yt-iron-dropdown')) try { (d.wrappedJSObject || d).close(); } catch { /* não é um menu */ }
+    return ate(() => !itensDoMenu().length, 800);
+  }
+  const botaoCom = (el, re) => [...el.querySelectorAll('button, a[role=button]')].find(b => re.test(b.textContent.trim()));
+  const marcados = new Map(); let umPorVez = Promise.resolve();
+  async function peloMenu(id, qual) {
+    const el = [...document.querySelectorAll('ytd-browse[page-subtype="home"] ytd-rich-item-renderer')].find(e => e.querySelector(`a[href*="/watch?v=${id}"]`)); if (!el) return 'fora';
+    const b = el.querySelector('yt-lockup-metadata-view-model button, ytd-menu-renderer button') || [...el.querySelectorAll('button')].at(-1); if (!b) return 'falhou';
+    if (!await fecharMenu()) return 'falhou'; // um menu aberto é de outro vídeo
+    b.click(); if (!await ate(() => itensDoMenu().length, 2500)) return 'falhou'; await respira(120);
+    const i = itensDoMenu().find(e => MENU[qual].test(e.textContent.trim())); if (!i) { await fecharMenu(); return 'fora'; }
+    (i.querySelector('button, a, tp-yt-paper-item') || i).click(); marcados.set(id, el);
+    const foi = await ate(() => botaoCom(el, DESFAZER), 5000); await fecharMenu(); return foi ? 'ok' : 'falhou'; // o YouTube troca o vídeo por um aviso com "Desfazer" quando aceita
+  }
+  const cru = x => x?.wrappedJSObject || x; // a página não rejeita quando dá erro: ele vem dentro da resposta
+  async function servico(comando) {
+    const app = document.querySelector('ytd-app'), d = {actionName: 'yt-service-request', returnValue: [], optionalAction: false, args: [app, comando]}, detail = typeof cloneInto === 'function' ? cloneInto(d, window, {wrapReflectors: true}) : d;
+    app.dispatchEvent(new CustomEvent('yt-action', {bubbles: true, composed: true, detail})); const r = detail.returnValue[0]; if (!r) return 'falhou';
+    // a promessa é da biblioteca da página: vista daqui ela parece um objeto qualquer, então o "then" tem que ser o de lá
+    const p = cru(cru(r).ajaxPromise), la = f => typeof exportFunction === 'function' ? exportFunction(f, window) : f; if (typeof p?.then !== 'function') return 'falhou';
+    return Promise.race([new Promise(fim => p.then(la(x => { const d = cru(cru(x)?.data); fim(d && !d.errorMetadata && !d.error ? 'ok' : 'falhou'); }), la(() => fim('falhou')))), respira(8000).then(() => 'falhou')]);
+  }
+  const curtir = (id, sim) => servico({clickTrackingParams: '', commandMetadata: {webCommandMetadata: {sendPost: true, apiUrl: '/youtubei/v1/like/' + (sim ? 'like' : 'removelike')}}, likeEndpoint: {status: sim ? 'LIKE' : 'INDIFFERENT', target: {videoId: id}}});
+  async function desfazer(id) { const el = marcados.get(id), b = el?.isConnected && botaoCom(el, DESFAZER); marcados.delete(id); if (!b) return 'fora'; b.click(); return await ate(() => !botaoCom(el, DESFAZER), 4000) ? 'ok' : 'falhou'; }
+  // o que: gostei, menos, canal, e "tirar" + o voto que está sendo desfeito
+  const votar = (que, id) => umPorVez = umPorVez.catch(() => {}).then(() => !logado() ? 'conta' : que === 'gostei' || que === 'tirar gostei' ? curtir(id, que === 'gostei') : que.startsWith('tirar') ? desfazer(id) : peloMenu(id, que)).catch(e => { console.warn('[YouTube em grafo] voto', e); return 'falhou'; });
   /* ---------- outras origens do mapa ---------- */
   const listar = async url => { const extra = {}, d = await pagina(url, extra); return Object.assign(achar(d.contents || d), {extra, titulo: texto(acha(d.header, 'pageTitle')) || texto(d.metadata?.playlistMetadataRenderer?.title)}); };
   const inscricoes = () => listar('/feed/subscriptions'), playlist = id => listar('/playlist?list=' + encodeURIComponent(id));
@@ -151,6 +187,6 @@ var YouTube = (() => {
     return Object.assign(dias, {extra});
   }
   async function doCanal(casa, nome) { if (!/^\/(@[^/?#]+|channel\/[\w-]+)$/.test(casa)) return []; return (await listar(casa + '/videos')).map(v => ({...v, c: v.c || nome, casa: v.casa || casa})); }
-  return {cansado, detalhes, inscricoes, playlist, idDePlaylist, minhasPlaylists, historico, doCanal, home, relacionados, buscar, original, fala, falaDe, achar, inicial, numero};
+  return {cansado, detalhes, votar,  inscricoes, playlist, idDePlaylist, minhasPlaylists, historico, doCanal, home, relacionados, buscar, original, fala, falaDe, achar, inicial, numero};
 })();
 if (typeof module !== 'undefined') module.exports = YouTube;

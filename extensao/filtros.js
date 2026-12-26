@@ -79,7 +79,7 @@ var Filtros = (() => {
   const ativos = F => !!F.tem.trim() + !!F.nao.trim() + !!F.idiomas.length + !!F.temas.length + !!(F.vMin || F.vMax) + !!(F.de || F.ate) + !!(F.dMin || F.dMax) + !!F.vistos + !!F.guardados;
 
   /* ---------- a caixa ---------- */
-  function montar({el, mudou, liberar, puxar}) {
+  function montar({el, mudou, liberar, puxar, desvotar, avisarYT}) {
     let F = {...VAZIO}, canais = [], adia = 0; const caixa = el('section', {id: 'filtros', hidden: true, 'aria-label': 'Filtros'});
     const resumo = el('p', {role: 'status'}), bLimpa = el('button', {className: 'acao', textContent: 'Limpar', onclick: () => usar({...VAZIO})}), bPuxa = el('button', {className: 'acao', textContent: 'Procurar mais na home', onclick: () => puxar()});
     const avisa = () => { clearTimeout(adia); mudou(F); };
@@ -94,13 +94,13 @@ var Filtros = (() => {
     const pronto = (txt, faz) => { const b = el('button', {className: 'ficha', textContent: txt}); b.vale = () => Object.entries(faz()).every(([k, x]) => F[k] === x); b.onclick = () => { const x = faz(); usar({...F, ...(b.vale() ? Object.fromEntries(Object.keys(x).map(k => [k, ''])) : x)}); }; prontos.push(b); return b; };
     const atras = n => iso(Date.now() - n * DIA), faixa = (a, b) => el('div', {className: 'faixa'}, a, el('span', {textContent: 'até'}), b), linha = (...f) => el('div', {className: 'fichas'}, ...f);
     const liga = (k, txt) => { const i = el('input', {type: 'checkbox'}); i.onchange = () => { F[k] = i.checked; avisa(); atalhos(); }; i.ler = () => i.checked = F[k]; c[k] = i; return el('label', {className: 'liga'}, i, txt); };
-    const fIdiomas = linha(), fTemas = linha(), fCanais = linha(), bloco = (t, ...f) => el('fieldset', {}, el('legend', {textContent: t}), ...f), bCanais = bloco('Canais escondidos', fCanais), notaIdioma = el('p', {className: 'nota'});
+    const fIdiomas = linha(), fTemas = linha(), fCanais = linha(), bloco = (t, ...f) => el('fieldset', {}, el('legend', {textContent: t}), ...f), bCanais = bloco('Canais escondidos', fCanais), fMenos = linha(), fMais = linha(), nGosto = el('p', {className: 'nota'}), iAvisa = el('input', {type: 'checkbox', onchange: () => avisarYT(iAvisa.checked)}), bGosto = bloco('Seu gosto', nGosto, el('p', {className: 'nota sub', textContent: 'Menos como estes'}), fMenos, el('p', {className: 'nota sub', textContent: 'Mais como estes'}), fMais, el('label', {className: 'liga'}, iAvisa, 'Avisar o YouTube também')), notaIdioma = el('p', {className: 'nota'});
     caixa.append(el('div', {className: 'topo'}, resumo, bLimpa), bPuxa,
       bloco('Tem que ter', c.tem), bloco('Não pode ter', c.nao), bloco('Assunto', fTemas), bloco('Idioma original', fIdiomas, notaIdioma),
       bloco('Visualizações', faixa(c.vMin, c.vMax), linha(pronto('Até 10 mil', () => ({vMin: '', vMax: '10 mil'})), pronto('100 mil ou mais', () => ({vMin: '100 mil', vMax: ''})), pronto('1 mi ou mais', () => ({vMin: '1 mi', vMax: ''})))),
       bloco('Data de publicação', faixa(c.de, c.ate), linha(pronto('7 dias', () => ({de: atras(7), ate: ''})), pronto('30 dias', () => ({de: atras(30), ate: ''})), pronto('1 ano', () => ({de: atras(365), ate: ''})), pronto('Mais de 1 ano', () => ({de: '', ate: atras(365)}))), el('p', {className: 'nota', textContent: 'Na home o YouTube só informa “há 6 meses”, então a data é aproximada. Ela fica exata quando você abre o vídeo.'})),
       bloco('Duração em minutos', faixa(c.dMin, c.dMax), linha(pronto('Até 10', () => ({dMin: '', dMax: '10'})), pronto('10 a 30', () => ({dMin: '10', dMax: '30'})), pronto('30 ou mais', () => ({dMin: '30', dMax: ''})))),
-      el('div', {className: 'ligas'}, liga('vistos', 'Esconder os que já assisti'), liga('guardados', 'Só os guardados'), liga('separados', 'Não juntar os que contam a mesma notícia')), bCanais);
+      el('div', {className: 'ligas'}, liga('vistos', 'Esconder os que já assisti'), liga('guardados', 'Só os guardados'), liga('separados', 'Não juntar os que contam a mesma notícia')), bGosto, bCanais);
     function atalhos() { for (const b of prontos) b.setAttribute('aria-pressed', b.vale()); }
     function usar(novo, calado) { F = novo; for (const k in c) c[k].ler(); atalhos(); if (!calado) avisa(); }
     // fichas com a contagem de cada opção. Os botões são reaproveitados: recriar no meio de um clique faria o clique sumir
@@ -112,7 +112,10 @@ var Filtros = (() => {
       });
       for (const b of [...onde.children]) if (!novas.includes(b)) b.remove(); novas.forEach((b, i) => { if (onde.children[i] !== b) onde.insertBefore(b, onde.children[i] || null); });
     }
-    function atualizar({tudo, vis, esconde}) {
+    function atualizar({tudo, vis, esconde, votos = [], avisaYT = true, barrados = 0}) {
+      const fichaVoto = x => el('button', {className: 'ficha', title: x.v.t, 'aria-label': 'Tirar o voto de ' + x.v.t, textContent: (x.v.t.length > 34 ? x.v.t.slice(0, 32).trim() + '…' : x.v.t) + ' ×', onclick: () => desvotar(x.v.id)}), chave = votos.map(x => x.v.id + x.n).join();
+      if (bGosto.chave !== chave) { bGosto.chave = chave; for (const [f, n] of [[fMenos, -1], [fMais, 1]]) { f.replaceChildren(...votos.filter(x => x.n === n).slice(0, 30).map(fichaVoto)); f.hidden = f.previousSibling.hidden = !f.children.length; } }
+      iAvisa.checked = avisaYT; nGosto.textContent = !votos.length ? 'Use “Gostei” e “Menos como este” no painel de um vídeo ou no botão direito.' : barrados ? `${barrados} ${barrados > 1 ? 'vídeos escondidos' : 'vídeo escondido'} do mapa por causa disso.` : 'Nada escondido por causa disso agora.';
       canais = esconde; const conta = f => { const m = new Map(); for (const v of tudo) { const x = f(v); if (x) m.set(x, (m.get(x) || 0) + 1); } return m; }, junta = (m, k) => { for (const x of F[k]) if (!m.has(x)) m.set(x, 0); return [...m].sort((a, b) => b[1] - a[1]); };
       fichas(fIdiomas, 'idiomas', junta(conta(v => v.lang), 'idiomas').map(([x, n]) => [x, nomeDe(x), n])); fichas(fTemas, 'temas', junta(conta(v => v.g?.mae || v.g?.nome), 'temas').map(([x, n]) => [x, x, n]));
       const espera = tudo.filter(v => !v.lang).length; notaIdioma.textContent = espera ? `Conferindo em que idioma os vídeos foram feitos. Faltam ${espera}.` : 'Vale o idioma em que o vídeo foi feito. Título traduzido e dublagem não contam.';

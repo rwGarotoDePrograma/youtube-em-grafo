@@ -16,7 +16,7 @@ function criar({aoSair, maisDaHome}) {
   const aviso = el('div', {id: 'aviso', role: 'status'}, el('p', {textContent: 'Lendo a sua home…'}));
   const painel = el('aside', {id: 'painel', hidden: true, 'aria-label': 'Vídeo aberto'});
   const bFiltros = el('button', {id: 'bfiltros', textContent: 'Filtros', 'aria-expanded': 'false', 'aria-controls': 'filtros', onclick: () => abrirGaveta(gaveta === 'filtros' ? '' : 'filtros')});
-  const filtros = Filtros.montar({el, mudou: F => { guardarNoNavegador({filtros: F}); aplicarFiltros(); }, liberar: c => { escondidos = escondidos.filter(x => x !== c); guardarNoNavegador({escondidos}); aplicarFiltros(); }, puxar: () => bMais.click()});
+  const filtros = Filtros.montar({el, mudou: F => { guardarNoNavegador({filtros: F}); aplicarFiltros(); }, liberar: c => { escondidos = escondidos.filter(x => x !== c); guardarNoNavegador({escondidos}); aplicarFiltros(); }, desvotar: id => { const x = votos.get(id); if (x) votar(conhecidos.get(id) || x.v, x.n); }, avisarYT: sim => guardarNoNavegador({avisaYT: avisaYT = sim}), puxar: () => bMais.click()});
   // o player mora fora do painel: mudar um iframe de lugar recarrega o vídeo, então só o tamanho e a posição mudam
   const bTitulo = el('button', {className: 'titulo', title: 'Mostrar os parecidos deste vídeo', onclick: () => { foco = false; tocando && abrirVideo(tocando); }}), bAmplia = el('button', {className: 'acao', onclick: () => ampliar(!foco)}), linkGuia = el('a', {className: 'acao', target: '_blank', rel: 'noopener', textContent: 'Outra guia'});
   const lugar = el('div', {className: 'lugar'}), toca = el('section', {id: 'toca', hidden: true, 'aria-label': 'Tocando agora'}, lugar, el('div', {className: 'barra'}, bTitulo, el('div', {}, bAmplia, linkGuia, el('button', {className: 'acao', textContent: 'Fechar', onclick: () => parar()})))), modoMapa = el('div', {id: 'faixa', hidden: true}), recado = el('p', {id: 'recado', role: 'status', hidden: true});
@@ -57,7 +57,7 @@ function criar({aoSair, maisDaHome}) {
   function novoGrupo(membros, nome = '') { const g = {nome, fixo: true, x: 0, y: 0, n: 0}; membros.forEach(v => v.g = g); grupos.push(g); return g; }
   const temMais = () => { bMais.hidden = filtros.bPuxa.hidden = origem !== 'home' || !!canais || !!isolado; };
   const contar = () => { grupos = [...new Set(vis.map(v => v.g))]; for (const g of grupos) g.membros = vis.filter(v => v.g === g); mostrarFiltros(); temMais(); extras.mudou(); };
-  const mostrarFiltros = () => { if (!filtros.caixa.hidden) { const m = canais || {tudo, vis}; filtros.atualizar({tudo: m.tudo, vis: m.vis, esconde: escondidos}); } };
+  const mostrarFiltros = () => { if (!filtros.caixa.hidden) { const m = canais || {tudo, vis}; filtros.atualizar({tudo: m.tudo, vis: m.vis, esconde: escondidos, votos: [...votos.values()].reverse(), avisaYT, barrados: m.tudo.filter(barrado).length}); } };
   // divide em assuntos, reaproveitando os grupos que já estão no mapa
   function arrumar(lista) {
     const antes = new Map(grupos.filter(g => !g.fixo).map(g => [g.nome, g])); grupos = grupos.filter(g => g.fixo);
@@ -160,23 +160,47 @@ function criar({aoSair, maisDaHome}) {
   }
   function religar() {
     clearTimeout(refazer); if (!tudo.length) return; if (!ativo || canais || isolado || crescendo()) { refazer = setTimeout(religar, 3000); return; }
-    chegou = false; Sentido.preparar(V); const eram = new Set(todosFios.filter(f => f.auto)), chave = f => f.a.id < f.b.id ? f.a.id + f.b.id : f.b.id + f.a.id, antes = new Set([...eram].map(chave));
+    chegou = false; epoca++; versao++; Sentido.preparar(V); const eram = new Set(todosFios.filter(f => f.auto)), chave = f => f.a.id < f.b.id ? f.a.id + f.b.id : f.b.id + f.a.id, antes = new Set([...eram].map(chave));
     for (const f of eram) { f.a.viz.delete(f.b); f.b.viz.delete(f.a); } todosFios = todosFios.filter(f => !f.auto); fios = fios.filter(f => !f.auto);
     arrumar(tudo.filter(v => !v.g?.fixo)); refazerVisiveis(); vis.forEach(v => ligarAoMapa(v, 3)); contar();
     const agora = todosFios.filter(f => f.auto).map(chave), mudou = agora.filter(k => !antes.has(k)).length + [...antes].filter(k => !agora.includes(k)).length;
-    if (mudou) { calor = Math.max(calor, calmo ? .2 : .55); if (mudou > 9 && !avisou) { avisou = true; dizer('Li as descrições e refiz as ligações.'); } } if (video && !video.canal && video.fila) { const c = painel.querySelector('.itens'); if (c && !c.matches(':hover, :focus-within')) listarLigados(video, c); } pintar();
+    if (mudou) { calor = Math.max(calor, calmo ? .2 : .55); if (mudou > 9 && !avisou && recado.hidden) { avisou = true; dizer('Li as descrições e refiz as ligações.'); } } if (video && !video.canal && video.fila) { const c = painel.querySelector('.itens'); if (c && !c.matches(':hover, :focus-within')) listarLigados(video, c); } pintar();
   }
   const crescendo = () => tudo.some(v => v.crescendo || v.pedindo);
+
+  /* ---------- o seu gosto ----------
+     votos: id → {o vídeo, n: 1 (gostei) ou -1 (menos como este)}. O peso de cada vídeo só é refeito quando muda um voto ou chega uma descrição. */
+  let votos = new Map(), listaVotos = null, versao = 0, avisaYT = true;
+  const voto = v => votos.get(v.id)?.n || 0;
+  function pesoDe(v) {
+    if (!votos.size || v.canal) return 0; if (v.gv === versao) return v.gp;
+    if (!listaVotos) { conhecer([...votos.values()].map(x => x.v)); listaVotos = [...votos.values()].map(x => ({v: conhecidos.get(x.v.id), n: x.n})); }
+    if (v.gd !== v.det || v.ge !== epoca) { v.gs = new Map(); v.gd = v.det; v.ge = epoca; } v.gv = versao; return v.gp = Gosto.peso(v, listaVotos, v.gs);
+  }
+  let epoca = 0; // muda quando as descrições refazem as ligações
+  // o que você buscou, guardou, pôs na fila ou está vendo fica, a não ser que tenha marcado o próprio vídeo
+  const barrado = v => { const p = pesoDe(v); return Gosto.barra(p) && (p >= 9 || !(v.buscado || v === tocando || salvos.has(v.id) || extras.naFila(v))); };
+  const gravarVotos = () => { if (votos.size > Gosto.MAXIMO) votos = new Map([...votos].slice(-Gosto.MAXIMO)); listaVotos = null; versao++; guardarNoNavegador({gosto: [...votos.values()]}); };
+  const RESPOSTA = {ok: 'Avisei o YouTube também.', conta: 'Para o YouTube aprender também, entre na sua conta.', fora: 'O YouTube só aceita esse aviso para vídeos que estão na home dele agora.', falhou: 'O YouTube não confirmou o aviso.'};
+  async function contarAoYouTube(que, v, txt, acao) { const n = dizer(txt, acao); if (!avisaYT) return; const r = await YouTube.votar(que, v.id); if (n === falas && !recado.hidden) dizer(txt + ' ' + RESPOSTA[r], acao); }
+  function votar(v, n) {
+    const era = voto(v), tira = era === n, vid = {...retrato(v)}; votos.delete(v.id); if (!tira) votos.set(v.id, {v: vid, n, q: Date.now()}); gravarVotos();
+    if (tira) { aplicarFiltros(); if (video === v) pintarVoto(); return void contarAoYouTube(n > 0 ? 'tirar gostei' : 'tirar menos', v, n > 0 ? 'Tirei o seu “Gostei”.' : 'Desfeito. Ele pode voltar a aparecer.'); }
+    if (n > 0) { aplicarFiltros(true); pintarVoto(); return void contarAoYouTube('gostei', v, 'Anotado: mais vídeos como este.', ['Desfazer', () => votar(v, 1)]); }
+    const antes = vis.length; if (tocando === v) parar(); if (video) fecharVideo(); aplicarFiltros(); const foram = antes - vis.length - 1;
+    contarAoYouTube('menos', v, 'Anotado: menos vídeos como este.' + (foram > 0 ? ` Tirei mais ${foram} parecido${foram > 1 ? 's' : ''} do mapa.` : ''), ['Desfazer', () => votar(v, -1)]);
+  }
+  let pintarVoto = () => {};
 
   /* ---------- filtros, canais escondidos e guardados ---------- */
   const F = () => filtros.F, guardarNoNavegador = o => browser.storage.local.set(o).catch(e => console.warn('[YouTube em grafo] não consegui salvar:', e));
   let progresso = {};
-  const lembrado = browser.storage.local.get({filtros: null, escondidos: [], guardados: [], origens: {}, progresso: {}, fila: [], meses: {}, bolha: [], detalhes: {}}).then(r => { detalhes = r.detalhes;
+  const lembrado = browser.storage.local.get({filtros: null, escondidos: [], guardados: [], origens: {}, progresso: {}, fila: [], meses: {}, bolha: [], detalhes: {}, gosto: [], avisaYT: true}).then(r => { detalhes = r.detalhes; votos = new Map(r.gosto.map(x => [x.v.id, x])); avisaYT = r.avisaYT;
     progresso = r.progresso; extras.lembrar(r); origens = r.origens; for (const v of r.guardados) delete v.fala;
     escondidos = r.escondidos; salvos = new Map(r.guardados.map(v => [v.id, v])); filtros.usar({...Filtros.VAZIO, ...r.filtros}, true); regra();
   }).catch(e => console.warn('[YouTube em grafo] não consegui ler o que estava salvo:', e));
   function regra() {
-    const p = Filtros.compilar(F(), escondidos, salvos), n = Filtros.ativos(F()); passa = v => v.canal || v === video || passa.sem(v); passa.sem = v => p(v) && !v.pilha && (!isolado || !v.on || temaDe(v) === isolado); passa.filtro = p;
+    const p = Filtros.compilar(F(), escondidos, salvos), n = Filtros.ativos(F()); passa = v => v.canal || v === video || passa.sem(v); passa.sem = v => p(v) && !barrado(v) && !v.pilha && (!isolado || !v.on || temaDe(v) === isolado); passa.filtro = v => p(v) && !barrado(v);
     bFiltros.textContent = n ? `Filtros: ${n}` : 'Filtros'; bFiltros.toggleAttribute('ligado', !!n);
   }
   // a mesma notícia em vários canais vira um vídeo só, com o número de cópias. Fica à frente o mais visto
@@ -218,7 +242,11 @@ function criar({aoSair, maisDaHome}) {
     if (!salvos.delete(v.id)) salvos.set(v.id, retrato(v));
     guardarNoNavegador({guardados: [...salvos.values()]}); if (F().guardados) aplicarFiltros();
   }
-  function esconderCanal(v) { if (!v.c || escondidos.includes(v.c)) return; escondidos = [...escondidos, v.c]; guardarNoNavegador({escondidos}); if (tocando === v) parar(); fecharVideo(); aplicarFiltros(); }
+  function esconderCanal(v) {
+    if (!v.c || escondidos.includes(v.c)) return; escondidos = [...escondidos, v.c]; guardarNoNavegador({escondidos}); if (tocando?.c === v.c) parar(); fecharVideo(); aplicarFiltros();
+    // qualquer vídeo dele que esteja na home serve para avisar
+    const u = [v, ...tudo].find(x => x.id && !x.canal && x.c === v.c && daHome.has(x.id)) || {id: v.id || ''}; contarAoYouTube('canal', u, `${v.c} não aparece mais aqui.`, ['Desfazer', () => { escondidos = escondidos.filter(x => x !== v.c); guardarNoNavegador({escondidos}); aplicarFiltros(); contarAoYouTube('tirar canal', u, `${v.c} voltou.`); }]);
+  }
   function avisar(txt, sair) {
     aviso.replaceChildren(el('p', {textContent: txt}), ...(sair ? [el('button', {className: 'acao', textContent: 'Voltar para o YouTube', onclick: () => aoSair()})] : [])); aviso.hidden = false;
   }
@@ -245,7 +273,7 @@ function criar({aoSair, maisDaHome}) {
   // primeiro os diferentes entre si; títulos bem parecidos (episódios, por exemplo) e os achados sem outra prova só completam a lista
   function faltam(v, minimo = MINIMO) {
     const ja = [...v.viz.keys()].filter(u => u.vis), r = [], resto = [];
-    for (const [u, l] of provados(v, (v.fila || []).filter(u => !u.on && passa(u)), parente)) {
+    for (const [u, l] of provados(v, (v.fila || []).filter(u => !u.on && passa(u)), parente).map(p => [...p, p[1].f + Gosto.ajuste(pesoDe(p[0]))]).sort((a, b) => b[2] - a[2])) {
       if (copia(v, u) >= .85) continue; const m = Math.max(0, ...ja.concat(r.map(p => p[0])).map(w => copia(w, u))); if (m <= .55 && !l.fraco) r.push([u, l]); else if (m < .8) resto.push([u, l]);
     }
     for (const p of resto.sort((a, b) => !!a[1].fraco - !!b[1].fraco || b[1].f - a[1].f)) if (ja.length + r.length < minimo && !r.some(w => copia(w[0], p[0]) >= .8)) r.push(p);
@@ -280,7 +308,10 @@ function criar({aoSair, maisDaHome}) {
     for (const u of sai) { u.on = u.vis = false; u.viz.clear(); u.g = u.pai = u.pilha = u.copias = null; u.cresceu = false; } tudo = tudo.filter(u => !sai.has(u)); v.cresceu = false; if (sobre && sai.has(sobre)) sobre = null; refazerVisiveis(); contar(); calor = Math.max(calor, .4); pintar(); return sai.size;
   }
   const PAUSADO = 'O YouTube pediu uma pausa por excesso de buscas. Espere um minuto e tente de novo.'; let some = 0;
-  function dizer(txt) { recado.textContent = txt; recado.hidden = false; clearTimeout(some); some = setTimeout(() => recado.hidden = true, 5000); }
+  let falas = 0; // cada voto só completa o próprio recado
+  function dizer(txt, acao) {
+    recado.replaceChildren(el('span', {textContent: txt}), ...(acao ? [el('button', {textContent: acao[0], onclick: () => { recado.hidden = true; acao[1](); }})] : [])); recado.hidden = false; clearTimeout(some); some = setTimeout(() => recado.hidden = true, acao ? 9000 : 5000); return ++falas;
+  }
 
   /* ---------- trocar o que está no mapa ---------- */
   function limparMapa() {
@@ -556,9 +587,11 @@ function criar({aoSair, maisDaHome}) {
     if (!v.on) { const pai = vis.find(u => u.viz.has(v)) || vis[0]; v.g ||= pai?.g || novoGrupo([v]); mostrar(v, (pai?.x || 0) + 40, (pai?.y || 0) + 40); ligarAoMapa(v, 3); contar(); calor = Math.max(calor, .4); }
     video = v; sobre = null; filtro = null; mexeuDepois = false; if (!v.vis) { refazerVisiveis(); contar(); } raiz.classList.add('aberto'); dica.style.opacity = 0; raiz.style.setProperty('--luz', v.k); painel.hidden = false; painel.scrollTop = 0;
     const tv = tocando === v ? el('div', {className: 'tela presa'}) : cartaz(v);
+    const bGostei = el('button', {className: 'acao', textContent: 'Gostei', title: 'Mais vídeos como este, aqui e no YouTube', onclick: () => votar(v, 1)}), bMenos = el('button', {className: 'acao', textContent: 'Menos como este', title: 'Tira este e os quase iguais, e avisa o YouTube', onclick: () => votar(v, -1)}); pintarVoto = () => { bGostei.setAttribute('aria-pressed', voto(v) > 0); bMenos.setAttribute('aria-pressed', voto(v) < 0); }; pintarVoto();
     const caixa = el('div', {className: 'itens'}), bGuarda = el('button', {className: 'acao', onclick: () => { guardar(v); pintaGuarda(); }}), bEspera = el('button', {className: 'acao', textContent: extras.naFila(v) ? 'Na fila' : 'Pôr na fila', onclick: () => { extras.alternarFila(v); bEspera.textContent = extras.naFila(v) ? 'Na fila' : 'Pôr na fila'; }}), bOutras = el('button', {className: 'acao', textContent: 'Mais', 'aria-haspopup': 'menu', onclick: () => { const r = bOutras.getBoundingClientRect(); extras.abrirMenu(v, r.left, r.bottom + 6, bOutras); }}), pintaGuarda = () => { const s = salvos.has(v.id); bGuarda.textContent = s ? 'Guardado' : 'Guardar'; bGuarda.setAttribute('aria-pressed', s); }; pintaGuarda();
     painel.replaceChildren(tv, el('div', {className: 'info'}, el('h1', {textContent: nome(v)}), el('p', {id: 'dados'}),
       el('div', {className: 'acoes'}, el('button', {className: 'acao', textContent: 'Ampliar', onclick: () => { tocar(v); ampliar(true); }}), paraOutraGuia(el('a', {className: 'acao', target: '_blank', rel: 'noopener', textContent: 'Abrir em outra guia'}), v.id), bGuarda, bEspera, bOutras, el('button', {id: 'fechar', className: 'acao', textContent: 'Fechar', onclick: fecharVideo})),
+      el('div', {className: 'acoes voto', role: 'group', 'aria-label': 'O seu gosto'}, bGostei, bMenos),
       el('section', {id: 'resumo', 'aria-label': 'Resumo do vídeo'}), ...(v.copias ? [el('h2', {textContent: 'A mesma notícia em outros canais'}), el('div', {className: 'copias'}, ...v.copias.map(u => item(u, u.c, () => abrirVideo(u))))] : []), el('h2', {textContent: 'Ligado a'})), caixa); dados(v); resumir(v); player();
     voar(() => enquadrar([v, ...[...v.viz.keys()].filter(u => u.vis)], 2.2, 90), 700);
     if (v.fila) listarLigados(v, caixa); else expandir(v, caixa);
@@ -582,7 +615,7 @@ function criar({aoSair, maisDaHome}) {
     try {
       await carregarModelo(); const l = (await YouTube.buscar(s)).slice(0, 10);
       if (!l.length) { achados.replaceChildren(el('p', {className: 'fora', textContent: 'O YouTube não achou vídeos para isso.'})); return; }
-      soVideos(); conhecer(l); const r = l.map(d => conhecidos.get(d.id)); trazer(r, s);
+      soVideos(); conhecer(l); const r = l.map(d => conhecidos.get(d.id)); r.forEach(v => v.buscado = true); trazer(r, s);
       limparBusca(); fecharVideo(); semNada(); const r2 = r.filter(v => v.vis); mexeu = true; if (r2.length) voar(() => enquadrar(r2, 1.6, 110), 800);
       else { achados.hidden = false; achados.replaceChildren(el('p', {className: 'fora', textContent: `Achei ${r.length} vídeos, mas os seus filtros escondem todos.`})); }
     } catch (e) { console.warn('[YouTube em grafo]', e); achados.replaceChildren(el('p', {className: 'fora', textContent: 'A busca falhou. Confira a internet e tente de novo.'})); }
@@ -636,7 +669,7 @@ function criar({aoSair, maisDaHome}) {
   addEventListener('resize', () => ativo && medir());
 
   const extras = Extras.criar({el, item, nome, raiz, sombra, painel, abas, faixa: modoMapa, gavetas, calmo, dizer, PAUSADO, conhecidos, conhecer, conferir, cam, px, area, capa, quando, retrato, temaDe, copia, brotos, daHome, F, guardarNoNavegador, carregarModelo, lerPagina, buscarParecidos, candidatosDe: async v => v.fila ||= await candidatos(v), passaFiltro: v => passa.filtro(v), salvo: v => salvos.has(v.id),
-    ligar, trazer, soVideos, separar, guardar, esconderCanal, emOutraGuia, crescer, recolher, lembrarProgresso, isolar, verCanais, usarOrigem, abrirGaveta, abrirVideo, fecharVideo, tocar, player, voar, enquadrar, pintar,
+    ligar, trazer, soVideos, separar, guardar, votar, voto, gostados: () => [...votos.values()].filter(x => x.n > 0).map(x => conhecidos.get(x.v.id) || (conhecer([x.v]), conhecidos.get(x.v.id))), esconderCanal, emOutraGuia, crescer, recolher, lembrarProgresso, isolar, verCanais, usarOrigem, abrirGaveta, abrirVideo, fecharVideo, tocar, player, voar, enquadrar, pintar,
     get vis() { return vis; }, get videos() { return (canais || {tudo}).tudo; }, get video() { return video; }, get tocando() { return tocando; }, get gaveta() { return gaveta; }, get isolado() { return isolado; }, get origem() { return origem; }, get canais() { return !!canais; }, get trilho() { return trilho; }, set trilho(t) { trilho = t; extras.mudou(); }, set mexeu(m) { mexeu = m; }});
   return {
     get aberto() { return ativo; }, receber,

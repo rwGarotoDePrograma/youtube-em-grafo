@@ -78,6 +78,17 @@ function criar(g) {
     resultado({titulo: 'Fora da bolha', sub: `${todos.length} vídeos de ${blocos.length} assuntos`, acoes: [botao('Trazer outros', foraDaBolha)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
   });
 
+  // busca mais do que você marcou com "Gostei", sorteando para não vir sempre do mesmo
+  const doGosto = () => { const l = g.gostados(); if (!l.length) return dizer('Marque “Gostei” em alguns vídeos primeiro.'); procurar('Do seu gosto', 'Procurando mais do que você gostou…', async vale => {
+    g.soVideos(); const de = l.slice(-40).sort(() => Math.random() - .5).slice(0, 3), blocos = [], ja = new Set(), ls = await buscas(await Promise.all(de.map(v => assuntoDe(v))));
+    for (const [i, v] of de.entries()) {
+      const r = (await passam(ls[i], 16)).filter(u => u !== v && !u.on && !u.visto && !ja.has(u) && Sentido.parente(v, u) && g.copia(v, u) < .85).slice(0, 5); if (!vale()) return; if (!r.length) continue; r.forEach(u => ja.add(u));
+      g.trazer(r, curto(nome(v), 26), i / de.length * Math.PI * 2 + .5); blocos.push({nome: 'Porque você gostou de ' + curto(nome(v), 40), videos: r.filter(u => u.vis).map(u => [u, u.c])});
+    }
+    const todos = blocos.flatMap(b => b.videos.map(x => x[0])); if (!todos.length) return resultado({titulo: 'Do seu gosto', notas: ['Não achei nada novo desta vez. Tente de novo: ele sorteia outros vídeos.']});
+    resultado({titulo: 'Do seu gosto', sub: `${todos.length} vídeos`, acoes: [botao('Trazer outros', doGosto)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
+  }); };
+
   // do que o vídeo trata, tirado do que a busca pelo título devolve (a mesma conta dos parecidos); o título sozinho engana
   const assuntoDe = async (v, max = 3) => { await g.candidatosDe(v); const forte = [...v.nucleo || []].sort((a, b) => b[1][1] - a[1][1]).slice(0, max); return (max < 3 && forte.length ? forte.map(x => x[1][0]).join(' ') : Sentido.consulta(v)) || g.temaDe(v).replace('?', '').replace('Variados', '') || curto(nome(v).replace(/#\S+/g, ''), 60); };
   const comecar = (oque, en = ingles()) => procurar('Por onde começar', typeof oque === 'string' ? `Procurando vídeos de ${oque}…` : 'Vendo do que ele trata…', async vale => {
@@ -210,7 +221,7 @@ function criar(g) {
     return [[g.video !== v && ['Abrir', () => g.abrirVideo(v)], [naFila(v) ? 'Tirar da fila' : 'Pôr na fila', () => alternarFila(v)], ['Abrir em outra guia', () => g.emOutraGuia(v)], [g.salvo(v) ? 'Tirar dos guardados' : 'Guardar', () => { g.guardar(v); dizer(g.salvo(v) ? 'Guardado.' : 'Tirei dos guardados.'); if (g.video === v) g.abrirVideo(v); }]],
       [['Puxar parecidos', () => g.crescer(v)], b && [`Recolher ${b} que ${b > 1 ? 'brotaram' : 'brotou'} dele`, () => g.recolher(v)], t && t !== 'Variados' && g.isolado !== t && [`Só ${t.replace('?', '')}`, () => g.isolar(t)], v.copias && ['Separar os repetidos', () => g.separar(v)]],
       [['Passear a partir daqui', () => passear(v)], ['Comparar com outro', () => escolher('comparar', v)], ['Ponte até outro vídeo', () => escolher('ponte', v)], ['Ouvir o outro lado', () => outroLado(v)], ['Por onde começar nisso', () => comecar(v, ingles(v))]],
-      [v.c && ['Esconder canal', () => g.esconderCanal(v)]]].map(x => x.filter(Boolean)).filter(x => x.length);
+      [[g.voto(v) > 0 ? 'Tirar o “Gostei”' : 'Gostei', () => g.votar(v, 1)], ['Menos como este', () => g.votar(v, -1)], v.c && ['Não recomendar o canal', () => g.esconderCanal(v)]]].map(x => x.filter(Boolean)).filter(x => x.length);
   }
   function abrirMenu(v, x, y, de = null) {
     if (v.canal) return; espiar(null); origemMenu = de; menu.replaceChildren(...opcoes(v).map(gr => el('div', {role: 'group'}, ...gr.map(([t, f]) => el('button', {role: 'menuitem', textContent: t, onclick: () => { fecharMenu(); f(); }}))))); menu.hidden = false;
@@ -227,7 +238,7 @@ function criar(g) {
   function painelDoCanal(n) {
     const foto = el('img', {src: g.capa(n), alt: ''}), bTraz = botao('Trazer mais vídeos dele', async () => { bTraz.disabled = true; bTraz.textContent = 'Trazendo…'; try { const l = await passam(await YouTube.doCanal(n.casa, n.t), 14), novos = l.filter(v => !v.on).slice(0, 10); if (!novos.length) { bTraz.textContent = 'Nada novo que passe nos filtros'; return; } g.verCanais(false); g.trazer(novos, n.t); g.mexeu = true; g.voar(() => g.enquadrar(novos.filter(v => v.vis), 1.5, 100), 800); } catch (e) { bTraz.disabled = false; bTraz.textContent = 'Tentar de novo'; dizer(FALHA(e)); } });
     return [el('div', {className: 'info'}, el('div', {className: 'dono'}, foto, el('div', {}, el('h1', {textContent: n.t}), el('p', {textContent: [n.videos.length + (n.videos.length > 1 ? ' vídeos no mapa' : ' vídeo no mapa'), n.assuntos.filter(x => x !== 'Variados').slice(0, 3).join(', ').replaceAll('?', '')].filter(Boolean).join(' · ')}))),
-      el('div', {className: 'acoes'}, ...(n.casa ? [bTraz, el('a', {className: 'acao', target: '_blank', rel: 'noopener', href: 'https://www.youtube.com' + n.casa, textContent: 'Abrir o canal'})] : []), botao('Esconder canal', () => g.esconderCanal({c: n.t})), botao('Fechar', g.fecharVideo, {id: 'fechar'})), el('h2', {textContent: 'Vídeos dele no mapa'})),
+      el('div', {className: 'acoes'}, ...(n.casa ? [bTraz, el('a', {className: 'acao', target: '_blank', rel: 'noopener', href: 'https://www.youtube.com' + n.casa, textContent: 'Abrir o canal'})] : []), botao('Não recomendar', () => g.esconderCanal({c: n.t})), botao('Fechar', g.fecharVideo, {id: 'fechar'})), el('h2', {textContent: 'Vídeos dele no mapa'})),
       el('div', {className: 'itens'}, ...n.videos.slice(0, 12).map(v => g.item(v, [v.dur, v.meta].filter(Boolean).join(' · '), () => g.abrirVideo(v)))), el('div', {className: 'info'}, el('h2', {textContent: 'Falam de coisas parecidas'})), el('div', {className: 'itens'}, ...(n.viz.size ? [...n.viz].sort((a, b) => b[1].f - a[1].f).map(([u, l]) => g.item(u, l.por, () => g.abrirVideo(u))) : [el('p', {className: 'fora', textContent: 'Nenhum outro canal do mapa tem prova suficiente de falar do mesmo.'})]))];
   }
 
@@ -237,7 +248,7 @@ function criar(g) {
   const colarLista = s => { const id = YouTube.idDePlaylist(s); id ? daPlaylist(id, '') : dizer('Isso não parece um link de playlist.'); }, iLista = campo('Link de uma playlist', 'Cole o link de uma playlist', colarLista), dListas = el('div', {className: 'dobra', hidden: true}, fListas, nListas, iLista);
   const iTempo = campo('Quantos minutos você tem', 'min', s => tenho(+s.replace(',', '.')), {inputMode: 'numeric'}), iTema = campo('Tema para começar', 'ex.: xadrez, python', s => s && comecar(s)), lado = (i, txt, faz) => el('div', {className: 'lado'}, i, botao(txt, () => faz(i.value.trim())));
   const grande = (t, d, faz) => el('button', {className: 'grande', onclick: faz}, el('b', {textContent: t}), el('small', {textContent: d}));
-  cExplorar.append(topo('Explorar'), el('div', {className: 'grandes'}, grande('Fora da bolha', 'Assuntos que quase não aparecem na sua home', foraDaBolha), grande('Passeio', 'Toca de vizinho em vizinho e o mapa vai junto', () => g.tocando?.on ? passear(g.tocando) : escolher('passeio')), grande('Ponte', 'Escolha dois vídeos e veja o que liga um ao outro', () => escolher('ponte')), grande('Comparar', 'Dois ou três vídeos lado a lado', () => escolher('comparar')), grande('Seu mês', 'O que você mais viu e o que sumiu', () => abrirMes())),
+  cExplorar.append(topo('Explorar'), el('div', {className: 'grandes'}, grande('Do seu gosto', 'Mais do que você marcou com “Gostei”', doGosto), grande('Fora da bolha', 'Assuntos que quase não aparecem na sua home', foraDaBolha), grande('Passeio', 'Toca de vizinho em vizinho e o mapa vai junto', () => g.tocando?.on ? passear(g.tocando) : escolher('passeio')), grande('Ponte', 'Escolha dois vídeos e veja o que liga um ao outro', () => escolher('ponte')), grande('Comparar', 'Dois ou três vídeos lado a lado', () => escolher('comparar')), grande('Seu mês', 'O que você mais viu e o que sumiu', () => abrirMes())),
     bloco('Tenho este tempo', fTempo, lado(iTempo, 'Montar', s => tenho(+s.replace(',', '.')))), bloco('Por onde começar', lado(iTema, 'Montar', s => s ? comecar(s) : iTema.focus())), bloco('Só um assunto', fTemas), bloco('Fazer o mapa com', fOrigem, dListas), bloco('Cada ponto é', fTipo));
   function desenharExplorar() {
     const o = g.origem, m = new Map(); for (const v of g.videos) { const t = g.temaDe(v); if (t) m.set(t, (m.get(t) || 0) + 1); }
@@ -268,7 +279,7 @@ function criar(g) {
   // o que a tecla Esc fecha primeiro
   const escapar = () => { if (fecharMenu()) return true; if (!folha.hidden) { fecharFolha(); return true; } if (mao) { largar(); return true; } return false; };
   return {mudou, lembrar, escapar, tecla, largar, escolheu, marca, espiar, abrirMenu, comecou, acabou, andou, alternarFila, naFila, painelDoCanal, parou: pararPasseio, get folhaAberta() { return !folha.hidden; }, folha, posicao: v => ordem.get(v.id) || 0, get espiado() { return espiado; }, get passeio() { return passeio; }, get temProximo() { return !!(passeio ? passeio.depois : fila.length); },
-    usa: v => naFila(v) || !!mao?.nos.includes(v) || !!passeio?.foram.includes(v) || passeio?.depois === v || !!g.trilho?.nos.includes(v), _teste: {tenho, comecar, ponte, outroLado, foraDaBolha, passear, abrirMes, escolher, origem, daPlaylist, anotar, get fila() { return fila; }, get meses() { return meses; }}};
+    usa: v => naFila(v) || !!mao?.nos.includes(v) || !!passeio?.foram.includes(v) || passeio?.depois === v || !!g.trilho?.nos.includes(v), _teste: {doGosto, tenho, comecar, ponte, outroLado, foraDaBolha, passear, abrirMes, escolher, origem, daPlaylist, anotar, get fila() { return fila; }, get meses() { return meses; }}};
 }
 return {criar};
 })();

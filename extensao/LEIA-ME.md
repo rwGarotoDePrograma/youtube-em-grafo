@@ -19,7 +19,18 @@ Ele só aceita extensão assinada. Para testar: `about:debugging#/runtime/this-f
 ## Botão direito num vídeo
 É o caminho mais curto para tudo: fila, guardar, puxar parecidos, passear, comparar, ponte, outro lado, por onde começar. No painel do vídeo, o mesmo menu está em "Mais".
 
+## Seu gosto
+No painel do vídeo ou no botão direito:
+- "Gostei": puxa mais vídeos como aquele para o alto dos parecidos e marca o "Gostei" no YouTube. Clicar de novo tira.
+- "Menos como este": tira do mapa aquele vídeo e os quase iguais. Um voto não apaga um assunto; dois ou três do mesmo assunto já escondem boa parte dele. O que você buscou, guardou ou pôs na fila continua aparecendo.
+- "Não recomendar o canal" (só no botão direito e no menu "Mais"): some com o canal inteiro.
+
+Todos têm "Desfazer" no aviso. A lista completa, para tirar um voto depois, fica em Filtros, "Seu gosto".
+
+Cada clique também avisa o YouTube, para mudar a sua home de verdade. Precisa estar com a conta aberta. "Menos como este" e "Não recomendar o canal" usam as opções do menu do próprio YouTube, que só existem nos vídeos que estão na sua home; nos outros o voto vale só no mapa, e o aviso diz isso. Para não avisar o YouTube, desligue em Filtros, "Avisar o YouTube também".
+
 ## Explorar
+- Do seu gosto: sorteia vídeos que você marcou com "Gostei" e traz outros do mesmo assunto.
 - Fora da bolha: traz três assuntos que quase não aparecem na sua home.
 - Passeio: toca um vídeo e, quando ele acaba, vai para o vizinho mais próximo, com o mapa acompanhando. "Pular" e "Parar" ficam no topo.
 - Ponte: escolha dois vídeos e ele procura o que liga um ao outro. Se não houver ligação de verdade, ele avisa em vez de inventar.
@@ -75,8 +86,9 @@ Além do título, contam a descrição, as tags e os capítulos que o autor escr
 - `assuntos.js`: os assuntos e as palavras que os denunciam. É o lugar para mexer se um vídeo cair no grupo errado. Uma palavra com `?` no fim é pista fraca: ajuda a agrupar, mas não liga dois vídeos.
 - `sentido.js`: compara títulos, agrupa e dá nomes. A função `laco` decide se dois vídeos se ligam e por quê; sem palavra ou assunto em comum, não há fio.
 - `youtube.js`: lê os vídeos da página. Se o YouTube mudar o site e o mapa vier vazio, o conserto é aqui.
+- `gosto.js`: quanto cada voto pesa. `LIMITE` diz com que peso um vídeo some.
 - `resumo.js`: monta o resumo e os capítulos.
 - `grafo.js`: física, desenho, painel e busca. `inicio.js`: liga e desliga.
 - `modelo/`: tabela de sentido das palavras, destilada do paraphrase-multilingual-MiniLM-L12-v2 (Apache 2.0).
 
-Nada sai do seu computador além de pedidos normais ao próprio YouTube.
+Nada sai do seu computador além de pedidos ao próprio YouTube. Os votos só são enviados quando você clica neles.

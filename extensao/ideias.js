@@ -61,8 +61,8 @@ var Ideias = (() => {
     const canais = new Set([v.c]), r = []; for (const u of [...lista].sort((a, b) => !!contraponto(b) - !!contraponto(a))) { if (canais.has(u.c) || copia(v, u) >= .8) continue; canais.add(u.c); r.push(u); if (r.length === max) break; } return r;
   }
 
-  /* ---------- fora da bolha ----------
-     Canais que você não conhece, mas que combinam com o que você já gosta. Nada de assunto sorteado: tudo parte dos seus vídeos.
+  /* ---------- do seu gosto ----------
+     Canais que você não conhece, sobre o que você já gosta.
      gosto = [{v, w (o quanto diz de você), de (de onde veio)}] */
   // de quais gostos partir: pesa mais o que você marcou e o interesse que se repete; um vídeo solto da home quase não conta
   function sementes(gosto, S, usadas = new Set(), quantas = 4) {
@@ -73,7 +73,9 @@ var Ideias = (() => {
     for (const x of l) if (r.length < quantas && !r.some(y => igual(x, y))) r.push(x); return r;
   }
   // em que idiomas você assiste. lista = [{lang, w}]. Um vídeo perdido noutro idioma não abre a porta para ele
-  function linguasDe(lista) { const m = new Map(); let n = 0; for (const {lang, w} of lista) if (lang && lang !== '?') { m.set(lang, (m.get(lang) || 0) + w); n += w; } return new Set([...m].filter(x => x[1] >= n * .2).map(x => x[0])); }
+  function linguasDe(lista) { const m = new Map(); let n = 0; for (const {lang, w} of lista) if (lang && lang !== '?') { m.set(lang, (m.get(lang) || 0) + w); n += w; } return new Set([...m].filter(x => x[1] >= n * .2).sort((a, b) => b[1] - a[1]).map(x => x[0])); } // o principal vem primeiro
+  // o que o YouTube empurra para todo mundo não é descoberta
+  const EMPURRADO = /podcast|cortes?\b|ao vivo|\blive\b|lula|bolsonaro|trump|pol[ií]tic|deputad|ufc|react(s|ion|ing)?\b|news\b|jornal/i;
   // o quanto um vídeo combina com o seu gosto inteiro, e com quais
   function combina(u, gosto, S) { const com = []; for (const {v, w} of gosto) { const l = v !== u && S.laco(u, v); if (l) com.push([v, l.f * Math.min(1, w)]); } com.sort((a, b) => b[1] - a[1]); return {soma: com.slice(0, 4).reduce((s, x) => s + x[1], 0), com: com.map(x => x[0])}; }
   /* achados = [[semente, [[vídeo, ligação], …]], …]. Exige prova forte com a semente, ou uma média e outro gosto seu confirmando.
@@ -129,6 +131,6 @@ var Ideias = (() => {
     return {total: este.length, seg: este.reduce((s, v) => s + (v.seg || 0), 0), temas, sumiram: [...b.values()].filter(x => x.n > 1 && !a.has(x.nome) && x.nome !== 'Outros').sort((x, y) => y.n - x.n).map(x => x.nome), novos: antes.length ? temas.filter(x => !x.antes && x.n > 1 && x.nome !== 'Outros').map(x => x.nome) : [], canais: [...cs].filter(x => x[1] > 1).sort((x, y) => y[1] - x[1]).slice(0, 5)};
   }
   const relogio = s => { s = Math.round(s / 60); return s < 60 ? `${s} min` : `${Math.floor(s / 60)} h${s % 60 ? ` ${s % 60} min` : ''}`; };
-  return {repetidos, sequencia, nivel, comeco, contraponto, outroLado, sementes, linguasDe, combina, descobertas, caminho, canais, dataDe, chaveMes, vizinho, mes, relogio};
+  return {repetidos, sequencia, nivel, comeco, contraponto, outroLado, sementes, linguasDe, empurrado: v => EMPURRADO.test(v.t + ' ' + v.c), combina, descobertas, caminho, canais, dataDe, chaveMes, vizinho, mes, relogio};
 })();
 if (typeof module !== 'undefined') module.exports = Ideias;

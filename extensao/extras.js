@@ -38,7 +38,7 @@ function criar(g) {
   const sairDoResultado = () => { vez++; g.trilho = null; g.abrirGaveta(''); };
   function resultado({titulo, sub, notas = [], blocos = [], acoes = []}) {
     cAchado.replaceChildren(topo(titulo, sub, sairDoResultado), ...notas.map(nota), ...(acoes.length ? [el('div', {className: 'acoes'}, ...acoes)] : []),
-      ...blocos.filter(b => b.videos.length).flatMap(b => [...(b.nome ? [el('h3', {textContent: b.nome})] : []), ...b.videos.map(([v, txt]) => g.item(v, txt, () => g.abrirVideo(v)))])); cAchado.scrollTop = 0; g.abrirGaveta('achado');
+      ...blocos.filter(b => b.videos.length).flatMap(b => [...(b.nome ? [el('h3', {textContent: b.nome})] : []), ...(b.nota ? [nota(b.nota)] : []), ...b.videos.map(([v, txt]) => g.item(v, txt, () => g.abrirVideo(v)))])); cAchado.scrollTop = 0; g.abrirGaveta('achado');
   }
   // cada busca demorada mostra que começou e desiste em silêncio se outra começar no lugar
   async function procurar(titulo, txt, faz) {
@@ -68,7 +68,7 @@ function criar(g) {
 
   /* O que diz do seu gosto, do sinal mais forte para o mais fraco: o que você marcou, guardou, assistiu, os canais que segue e, só como apoio, a home.
      canais = os que você já conhece e por isso não são descoberta. */
-  let trouxe = new Set(), segue = null;
+  let trouxe = new Set(), segue = null; const partiu = new Set();
   // descobre em que idioma cada um foi feito de verdade: título traduzido engana. Quem demora demais fica sem idioma
   const sabeLingua = async (l, ms = 9000) => { await Promise.race([Promise.all(l.map(v => g.conferir(v, true))), new Promise(r => setTimeout(r, ms))]); Filtros.idiomas([...new Set(l)]); };
   async function perfil() {
@@ -90,34 +90,38 @@ function criar(g) {
     if (linguas.size) gosto = gosto.filter(x => linguas.has(x.v.lang)); // o que é de outro idioma também não serve de ponto de partida
     return {gosto, canais, fortes, linguas};
   }
-  const foraDaBolha = () => procurar('Fora da bolha', 'Vendo do que você gosta e procurando canais que combinam…', async vale => {
-    g.soVideos(); const {gosto, canais, fortes, linguas} = await perfil(); if (!vale()) return; g.preparar(); const de = Ideias.sementes(gosto, Sentido, trouxe);
-    if (!de.length) return resultado({titulo: 'Fora da bolha', notas: ['Ainda não sei do que você gosta. Marque “Gostei” em alguns vídeos e tente de novo.']});
+  const doGosto = () => procurar('Do seu gosto', 'Vendo do que você gosta e procurando canais que combinam…', async vale => {
+    g.soVideos(); const {gosto, canais, fortes, linguas} = await perfil(); if (!vale()) return; g.preparar(); const de = Ideias.sementes(gosto, Sentido, partiu);
+    if (!de.length) return resultado({titulo: 'Do seu gosto', notas: ['Ainda não sei do que você gosta. Marque “Gostei” em alguns vídeos e tente de novo.']});
     const vieram = await Promise.allSettled(de.map(x => g.candidatosDe(x.v))); if (vieram.every(r => r.reason)) throw vieram[0].reason; if (!vale()) return;
     const ligados = async (x, l) => { const r = (await passam(l || [], 20)).filter(u => u !== x.v && !u.on && !u.visto && !canais.has(u.c)).map(u => [u, g.parente(x.v, u)]).filter(p => p[1]).sort((a, b) => b[1].f - a[1].f); return r; };
     // o título engana: antes de escolher, lê o que os melhores contam de si
     const antes = await Promise.all(de.map((x, i) => ligados(x, vieram[i].value))); if (linguas.size) { await sabeLingua(antes.flatMap(l => l.slice(0, 14).map(p => p[0]))); antes.forEach((l, i) => antes[i] = l.filter(p => linguas.has(p[0].lang))); if (!vale()) return; }
     await Promise.race([Promise.all(de.flatMap((x, i) => [x.v, ...antes[i].slice(0, 7).map(p => p[0])]).map(v => g.detalhar(v, true))), new Promise(r => setTimeout(r, 7000))]); if (!vale()) return; g.preparar();
     const achados = await Promise.all(de.map(async (x, i) => [x, await ligados(x, vieram[i].value)])); if (!vale()) return; const r = Ideias.descobertas(achados, gosto, Sentido, {canais, linguas, copia: g.copia, por: de.length > 2 ? 4 : 6}), blocos = [];
-    de.forEach(x => trouxe.add(x.v.id)); trouxe = new Set([...trouxe].slice(-60)); g.guardarNoNavegador({bolha: [...trouxe]});
+    de.forEach(x => partiu.add(x.v.id));
     for (const [i, {semente: x, videos}] of r.entries()) {
       const l = videos.map(o => o.v); if (x.v.on && x.v.vis) { g.trazer(l, '', null, x.v); videos.forEach(o => g.ligar(x.v, o.v, o.k)); } else g.trazer(l, curto(nome(x.v), 26), i / r.length * Math.PI * 2 + .5);
       blocos.push({nome: `Porque ${x.de} “${curto(nome(x.v), 44)}”`, videos: videos.filter(o => o.v.vis).map(o => [o.v, `${o.outros.length > 1 ? `Combina com mais ${o.outros.length} do seu gosto` : o.k.por} · ${o.v.c}`])});
     }
-    const todos = blocos.flatMap(b => b.videos.map(x => x[0])); if (!todos.length) return resultado({titulo: 'Fora da bolha', notas: ['Desta vez não achei nada que combinasse de verdade com você, então não trouxe nada. Tente de novo: ele parte de outros vídeos.' + (linguas.size ? ` Procurei só em ${[...linguas].map(x => (Filtros.NOMES[x] || x).toLowerCase()).join(' e ')}, o idioma do que você assiste.` : '')], acoes: [botao('Tentar de novo', foraDaBolha)]});
-    resultado({titulo: 'Fora da bolha', sub: `${todos.length} canais que não aparecem para você${linguas.size ? `, em ${[...linguas].map(x => (Filtros.NOMES[x] || x).toLowerCase()).join(' e ')}` : ''}`, notas: fortes < 5 ? ['Ainda sei pouco do seu gosto, então usei a sua home. Quanto mais “Gostei” você marcar, mais certo fica.'] : [], acoes: [botao('Trazer outros', foraDaBolha)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
+    const todos = blocos.flatMap(b => b.videos.map(x => x[0])); if (!todos.length) return resultado({titulo: 'Do seu gosto', notas: ['Desta vez não achei nada que combinasse de verdade com você, então não partiu nada. Tente de novo: ele parte de outros vídeos.' + (linguas.size ? ` Procurei só em ${[...linguas].map(x => (Filtros.NOMES[x] || x).toLowerCase()).join(' e ')}, o idioma do que você assiste.` : '')], acoes: [botao('Tentar de novo', doGosto)]});
+    resultado({titulo: 'Do seu gosto', sub: `${todos.length} canais novos sobre o que você já gosta${linguas.size ? `, em ${[...linguas].map(x => (Filtros.NOMES[x] || x).toLowerCase()).join(' e ')}` : ''}`, notas: fortes < 5 ? ['Ainda sei pouco do seu gosto, então usei a sua home. Quanto mais “Gostei” você marcar, mais certo fica.'] : [], acoes: [botao('Trazer outros', doGosto)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
   });
 
-  // busca mais do que você marcou com "Gostei", sorteando para não vir sempre do mesmo
-  const doGosto = () => { const l = g.gostados(); if (!l.length) return dizer('Marque “Gostei” em alguns vídeos primeiro.'); procurar('Do seu gosto', 'Procurando mais do que você gostou…', async vale => {
-    g.soVideos(); const de = l.slice(-40).sort(() => Math.random() - .5).slice(0, 3), blocos = [], ja = new Set(), ls = await (sabeLingua(de).then(async () => buscas(await Promise.all(de.map(v => assuntoDe(v))))));
-    for (const [i, v] of de.entries()) {
-      let r = (await passam(ls[i], 16)).filter(u => u !== v && !u.on && !u.visto && !ja.has(u) && Sentido.parente(v, u) && g.copia(v, u) < .85); if (v.lang && v.lang !== '?') { r = r.slice(0, 12); await sabeLingua(r); r = r.filter(u => u.lang === v.lang); } r = r.slice(0, 5); if (!vale()) return; if (!r.length) continue; r.forEach(u => ja.add(u));
-      g.trazer(r, curto(nome(v), 26), i / de.length * Math.PI * 2 + .5); blocos.push({nome: 'Porque você gostou de ' + curto(nome(v), 40), videos: r.filter(u => u.vis).map(u => [u, u.c])});
+  // Fora da bolha é outro assunto, e não mais do mesmo: um vizinho do que você curte, que você ainda não assiste (vizinhos.js)
+  const foraDaBolha = () => procurar('Fora da bolha', 'Procurando assuntos novos que têm a ver com você…', async vale => {
+    g.soVideos(); const {gosto, canais, fortes, linguas} = await perfil(); if (!vale()) return; g.preparar(); const js = Vizinhos.jeitos(gosto, Sentido.assunto), viz = Vizinhos.escolher(js, gosto.map(x => x.v), trouxe, 4), en = linguas.size ? [...linguas][0] !== 'pt' : ingles(), blocos = [];
+    if (!viz.length) return resultado({titulo: 'Fora da bolha', notas: ['Ainda não sei do que você gosta. Marque “Gostei” em alguns vídeos e tente de novo.']});
+    const ls = await buscas(viz.map(n => en ? n.en : n.pt)), boas = await Promise.all(ls.map((l, i) => passam(l, 14).then(r => r.filter(u => !u.on && !u.visto && u.c && !canais.has(u.c) && u.d > 180 && u.d < 2 * 3600 && !(u.v !== null && u.v < (en ? 15000 : 4000)) && !Ideias.empurrado(u)).sort((a, b) => viz[i].tem(b) - viz[i].tem(a)).slice(0, 9)))); if (!vale()) return;
+    if (linguas.size) await sabeLingua(boas.flat()); if (!vale()) return; const donos = new Set();
+    for (const [i, n] of viz.entries()) {
+      const l = []; for (const u of boas[i]) if (l.length < 3 && (!linguas.size || linguas.has(u.lang)) && !donos.has(u.c) && !l.some(w => g.copia(w, u) > .7)) { donos.add(u.c); l.push(u); } if (!l.length) continue; trouxe.add(n.nome);
+      g.trazer(l, n.nome, i / viz.length * Math.PI * 2 + .5); blocos.push({nome: n.nome, nota: `Porque você curte ${n.por.join(' e ')}, como em ${n.de.map(v => `“${curto(nome(v), 34)}”`).join(' e ')}`, videos: l.filter(v => v.vis).map(v => [v, v.c])});
     }
-    const todos = blocos.flatMap(b => b.videos.map(x => x[0])); if (!todos.length) return resultado({titulo: 'Do seu gosto', notas: ['Não achei nada novo desta vez. Tente de novo: ele sorteia outros vídeos.']});
-    resultado({titulo: 'Do seu gosto', sub: `${todos.length} vídeos`, acoes: [botao('Trazer outros', doGosto)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
-  }); };
+    trouxe = new Set([...trouxe].slice(-45)); g.guardarNoNavegador({bolha: [...trouxe]}); const todos = blocos.flatMap(b => b.videos.map(x => x[0]));
+    if (!todos.length) return resultado({titulo: 'Fora da bolha', notas: ['Desta vez não achei nada novo que passe nos seus filtros e no seu idioma.'], acoes: [botao('Tentar de novo', foraDaBolha)]});
+    resultado({titulo: 'Fora da bolha', sub: `${todos.length} vídeos de assuntos novos para você`, notas: fortes < 5 ? ['Ainda sei pouco do seu gosto, então usei a sua home. Quanto mais “Gostei” você marcar, mais certo fica.'] : [], acoes: [botao('Trazer outros', foraDaBolha)], blocos}); g.mexeu = true; g.voar(() => g.enquadrar(todos, 1.4, 90), 900);
+  });
 
   // do que o vídeo trata, tirado do que a busca pelo título devolve (a mesma conta dos parecidos); o título sozinho engana
   const assuntoDe = async (v, max = 3) => { await g.candidatosDe(v); const forte = [...v.nucleo || []].sort((a, b) => b[1][1] - a[1][1]).slice(0, max); return (max < 3 && forte.length ? forte.map(x => x[1][0]).join(' ') : Sentido.consulta(v)) || g.temaDe(v).replace('?', '').replace('Variados', '') || curto(nome(v).replace(/#\S+/g, ''), 60); };
@@ -278,7 +282,7 @@ function criar(g) {
   const colarLista = s => { const id = YouTube.idDePlaylist(s); id ? daPlaylist(id, '') : dizer('Isso não parece um link de playlist.'); }, iLista = campo('Link de uma playlist', 'Cole o link de uma playlist', colarLista), dListas = el('div', {className: 'dobra', hidden: true}, fListas, nListas, iLista);
   const iTempo = campo('Quantos minutos você tem', 'min', s => tenho(+s.replace(',', '.')), {inputMode: 'numeric'}), iTema = campo('Tema para começar', 'ex.: xadrez, python', s => s && comecar(s)), lado = (i, txt, faz) => el('div', {className: 'lado'}, i, botao(txt, () => faz(i.value.trim())));
   const grande = (t, d, faz) => el('button', {className: 'grande', onclick: faz}, el('b', {textContent: t}), el('small', {textContent: d}));
-  cExplorar.append(topo('Explorar'), el('div', {className: 'grandes'}, grande('Do seu gosto', 'Mais do que você marcou com “Gostei”', doGosto), grande('Fora da bolha', 'Canais novos que combinam com o que você gosta', foraDaBolha), grande('Passeio', 'Toca de vizinho em vizinho e o mapa vai junto', () => g.tocando?.on ? passear(g.tocando) : escolher('passeio')), grande('Ponte', 'Escolha dois vídeos e veja o que liga um ao outro', () => escolher('ponte')), grande('Comparar', 'Dois ou três vídeos lado a lado', () => escolher('comparar')), grande('Seu mês', 'O que você mais viu e o que sumiu', () => abrirMes())),
+  cExplorar.append(topo('Explorar'), el('div', {className: 'grandes'}, grande('Do seu gosto', 'Canais novos sobre o que você já gosta', doGosto), grande('Fora da bolha', 'Assuntos novos que têm a ver com você', foraDaBolha), grande('Passeio', 'Toca de vizinho em vizinho e o mapa vai junto', () => g.tocando?.on ? passear(g.tocando) : escolher('passeio')), grande('Ponte', 'Escolha dois vídeos e veja o que liga um ao outro', () => escolher('ponte')), grande('Comparar', 'Dois ou três vídeos lado a lado', () => escolher('comparar')), grande('Seu mês', 'O que você mais viu e o que sumiu', () => abrirMes())),
     bloco('Tenho este tempo', fTempo, lado(iTempo, 'Montar', s => tenho(+s.replace(',', '.')))), bloco('Por onde começar', lado(iTema, 'Montar', s => s ? comecar(s) : iTema.focus())), bloco('Só um assunto', fTemas), bloco('Fazer o mapa com', fOrigem, dListas), bloco('Cada ponto é', fTipo));
   function desenharExplorar() {
     const o = g.origem, m = new Map(); for (const v of g.videos) { const t = g.temaDe(v); if (t) m.set(t, (m.get(t) || 0) + 1); }

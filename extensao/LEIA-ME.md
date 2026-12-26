@@ -31,7 +31,7 @@ Cada clique também avisa o YouTube, para mudar a sua home de verdade. Precisa e
 
 ## Explorar
 - Do seu gosto: sorteia vídeos que você marcou com "Gostei" e traz outros do mesmo assunto.
-- Fora da bolha: traz três assuntos que quase não aparecem na sua home.
+- Fora da bolha: canais que você não conhece, mas que combinam com o que você gosta. Parte do que você marcou, guardou e assistiu (inclusive o histórico recente e as inscrições, se estiver na conta) e só completa com a home. Cada sugestão diz de qual vídeo seu ela veio. Só vem vídeo feito no idioma do que o canal aberto assiste, segue e recebe na home; idioma marcado nos filtros manda mais. Se nada combinar de verdade, não traz nada. O histórico é lido aqui no navegador e não vai para lugar nenhum.
 - Passeio: toca um vídeo e, quando ele acaba, vai para o vizinho mais próximo, com o mapa acompanhando. "Pular" e "Parar" ficam no topo.
 - Ponte: escolha dois vídeos e ele procura o que liga um ao outro. Se não houver ligação de verdade, ele avisa em vez de inventar.
 - Comparar: dois ou três vídeos lado a lado, com resumo, partes, duração e data.

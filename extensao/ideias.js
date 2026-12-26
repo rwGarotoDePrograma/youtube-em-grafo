@@ -61,20 +61,32 @@ var Ideias = (() => {
     const canais = new Set([v.c]), r = []; for (const u of [...lista].sort((a, b) => !!contraponto(b) - !!contraponto(a))) { if (canais.has(u.c) || copia(v, u) >= .8) continue; canais.add(u.c); r.push(u); if (r.length === max) break; } return r;
   }
 
-  /* ---------- fora da bolha ---------- */
-  const BUSCAS = {
-    'Matemática': ['a matemática por trás de', 'paradoxo matemático explicado'], 'Ciência': ['descoberta científica documentário', 'como funciona a física quântica'], 'Vida marinha': ['criaturas do fundo do mar documentário', 'polvo inteligência documentário'],
-    'História': ['história antiga documentário', 'civilizações perdidas história'], 'Música': ['como essa música foi feita', 'história do jazz brasileiro'], 'Casa e construção': ['marcenaria projeto do zero', 'casa pequena construção artesanal'],
-    'Comida': ['comida de rua pelo mundo', 'história de um prato tradicional'], 'Viagem': ['vilarejo isolado documentário', 'viagem de trem mais longa do mundo'], 'Design': ['história do design gráfico', 'arquitetura brutalista explicada'], '3D e arte?': ['restauração de pintura antiga', 'como esse pintor mudou a arte'],
-    'Mente e filosofia': ['estoicismo explicado', 'experimento de psicologia famoso'], 'Animais': ['formigas colônia documentário', 'comportamento animal surpreendente'], 'Esportes': ['escalada livre documentário', 'a história de um atleta improvável'], 'Carros': ['restauração de carro antigo completa', 'engenharia de fórmula 1 explicada'],
-    'Linux': ['história do linux documentário'], 'Programação': ['como um jogo antigo cabia em poucos kilobytes'], 'Xadrez': ['partida de xadrez mais bonita da história'], 'Dinheiro e negócios': ['como essa empresa faliu documentário'], 'Filmes e séries': ['análise de filme clássico', 'como fizeram os efeitos especiais antigos'],
-    'Saúde e treino': ['a ciência do sono explicada'], 'Idiomas': ['por que os idiomas mudam linguística', 'línguas em extinção'], 'Curiosidades': ['lugares mais isolados do mundo'], 'Tecnologia': ['história do computador documentário', 'como são feitos os chips'], 'Religião': ['história das religiões comparadas']
-  };
-  const BUSCAS_EN = {'Matemática': ['the math behind'], 'Ciência': ['science discovery documentary'], 'Vida marinha': ['deep sea creatures documentary'], 'História': ['ancient history documentary'], 'Música': ['how this song was made'], 'Casa e construção': ['woodworking project from scratch'], 'Comida': ['street food around the world'], 'Viagem': ['remote village documentary'], 'Design': ['history of graphic design'], '3D e arte?': ['painting restoration'], 'Mente e filosofia': ['stoicism explained'], 'Animais': ['ant colony documentary'], 'Esportes': ['free solo climbing documentary'], 'Carros': ['classic car restoration full'], 'Tecnologia': ['how chips are made'], 'Idiomas': ['endangered languages'], 'Curiosidades': ['most isolated places on earth'], 'Filmes e séries': ['classic film analysis']};
-  // conta = Map(assunto → quantos você já tem). Sorteia entre os que menos aparecem, sem repetir os que já trouxe
-  function bolha(conta, trouxe = new Set(), ingles = false, quantos = 3) {
-    const B = ingles ? BUSCAS_EN : BUSCAS; let l = Object.keys(B).filter(a => !trouxe.has(a)); if (l.length < quantos) { trouxe.clear(); l = Object.keys(B); }
-    return l.map(a => [a, (conta.get(a) || 0) + Math.random() * .9]).sort((x, y) => x[1] - y[1]).slice(0, quantos).map(([a]) => ({assunto: a, nome: a.replace('?', ''), busca: sorteia(B[a])}));
+  /* ---------- fora da bolha ----------
+     Canais que você não conhece, mas que combinam com o que você já gosta. Nada de assunto sorteado: tudo parte dos seus vídeos.
+     gosto = [{v, w (o quanto diz de você), de (de onde veio)}] */
+  // de quais gostos partir: pesa mais o que você marcou e o interesse que se repete; um vídeo solto da home quase não conta
+  function sementes(gosto, S, usadas = new Set(), quantas = 4) {
+    if (gosto.filter(x => x.w >= .7).length > 2) gosto = gosto.filter(x => x.w >= .7); // com gosto de verdade para usar, a home não opina
+    const nota = gosto.map(({v, w}) => { let apoio = 0; for (const o of gosto) if (o.v !== v) { const l = S.laco(v, o.v); if (l) apoio += Math.min(1, l.f) * o.w * (l.por === 'Mesmo canal' ? .4 : 1); } return (w + .5 * Math.min(3, apoio)) * (w < .5 && apoio < .3 ? .2 : 1) * (.8 + .4 * Math.random()); });
+    let l = gosto.map((x, i) => ({...x, nota: nota[i]})).sort((a, b) => b.nota - a.nota); if (l.filter(x => !usadas.has(x.v.id)).length < quantas) usadas.clear(); l = l.filter(x => !usadas.has(x.v.id));
+    const r = [], igual = (a, b) => S.laco(a.v, b.v) || S.semelhanca(a.v, b.v) > .4 || S.comuns(a.v, b.v).n > 0;
+    for (const x of l) if (r.length < quantas && !r.some(y => igual(x, y))) r.push(x); return r;
+  }
+  // em que idiomas você assiste. lista = [{lang, w}]. Um vídeo perdido noutro idioma não abre a porta para ele
+  function linguasDe(lista) { const m = new Map(); let n = 0; for (const {lang, w} of lista) if (lang && lang !== '?') { m.set(lang, (m.get(lang) || 0) + w); n += w; } return new Set([...m].filter(x => x[1] >= n * .2).map(x => x[0])); }
+  // o quanto um vídeo combina com o seu gosto inteiro, e com quais
+  function combina(u, gosto, S) { const com = []; for (const {v, w} of gosto) { const l = v !== u && S.laco(u, v); if (l) com.push([v, l.f * Math.min(1, w)]); } com.sort((a, b) => b[1] - a[1]); return {soma: com.slice(0, 4).reduce((s, x) => s + x[1], 0), com: com.map(x => x[0])}; }
+  /* achados = [[semente, [[vídeo, ligação], …]], …]. Exige prova forte com a semente, ou uma média e outro gosto seu confirmando.
+     Um vídeo por canal, e nenhum canal que você já conhece. */
+  function descobertas(achados, gosto, S, {canais, linguas, copia, por = 4}) {
+    const ja = new Set(), foram = [], blocos = [], conhece = c => canais.has(c) || c.split(/ (?:e|and|y) |, /).some(p => canais.has(p)); // vídeo em parceria traz os dois nomes
+    for (const [x, l] of achados) {
+      const bons = l.filter(([u, k]) => u.c && !conhece(u.c) && u.d > 120 && u.d < 3 * 3600 && !k.fraco && k.f >= .4 && (!linguas.size || linguas.has(u.lang)) && !(u.v !== null && u.v < 1000) && copia(x.v, u) < .8)
+        .map(([u, k]) => { const c = combina(u, gosto, S), outros = c.com.filter(v => v !== x.v); return {v: u, k, outros, nota: k.f + .3 * c.soma}; }).filter(o => o.k.f >= .55 || o.outros.length).sort((a, b) => b.nota - a.nota), r = [];
+      for (const o of bons) { if (r.length >= por) break; if (ja.has(o.v.c) || foram.some(w => w === o.v || copia(w, o.v) > .6)) continue; ja.add(o.v.c); foram.push(o.v); r.push(o); }
+      if (r.length) blocos.push({semente: x, videos: r});
+    }
+    return blocos;
   }
 
   /* ---------- ponte entre dois vídeos ----------
@@ -117,6 +129,6 @@ var Ideias = (() => {
     return {total: este.length, seg: este.reduce((s, v) => s + (v.seg || 0), 0), temas, sumiram: [...b.values()].filter(x => x.n > 1 && !a.has(x.nome) && x.nome !== 'Outros').sort((x, y) => y.n - x.n).map(x => x.nome), novos: antes.length ? temas.filter(x => !x.antes && x.n > 1 && x.nome !== 'Outros').map(x => x.nome) : [], canais: [...cs].filter(x => x[1] > 1).sort((x, y) => y[1] - x[1]).slice(0, 5)};
   }
   const relogio = s => { s = Math.round(s / 60); return s < 60 ? `${s} min` : `${Math.floor(s / 60)} h${s % 60 ? ` ${s % 60} min` : ''}`; };
-  return {repetidos, sequencia, nivel, comeco, contraponto, outroLado, bolha, caminho, canais, dataDe, chaveMes, vizinho, mes, relogio, BUSCAS, BUSCAS_EN};
+  return {repetidos, sequencia, nivel, comeco, contraponto, outroLado, sementes, linguasDe, combina, descobertas, caminho, canais, dataDe, chaveMes, vizinho, mes, relogio};
 })();
 if (typeof module !== 'undefined') module.exports = Ideias;

@@ -187,6 +187,6 @@ var YouTube = (() => {
     return Object.assign(dias, {extra});
   }
   async function doCanal(casa, nome) { if (!/^\/(@[^/?#]+|channel\/[\w-]+)$/.test(casa)) return []; return (await listar(casa + '/videos')).map(v => ({...v, c: v.c || nome, casa: v.casa || casa})); }
-  return {cansado, detalhes, votar,  inscricoes, playlist, idDePlaylist, minhasPlaylists, historico, doCanal, home, relacionados, buscar, original, fala, falaDe, achar, inicial, numero};
+  return {cansado, detalhes, votar, logado, inscricoes, playlist, idDePlaylist, minhasPlaylists, historico, doCanal, home, relacionados, buscar, original, fala, falaDe, achar, inicial, numero};
 })();
 if (typeof module !== 'undefined') module.exports = YouTube;

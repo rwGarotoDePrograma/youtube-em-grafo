@@ -170,6 +170,7 @@ function criar({aoSair, maisDaHome}) {
 
   /* ---------- o seu gosto ----------
      votos: id → {o vídeo, n: 1 (gostei) ou -1 (menos como este)}. O peso de cada vídeo só é refeito quando muda um voto ou chega uma descrição. */
+  let voltou = null; // o último voto desfeito volta à frente, e não atrás de outro com a mesma notícia
   let votos = new Map(), listaVotos = null, versao = 0, avisaYT = true;
   const voto = v => votos.get(v.id)?.n || 0;
   function pesoDe(v) {
@@ -185,7 +186,7 @@ function criar({aoSair, maisDaHome}) {
   async function contarAoYouTube(que, v, txt, acao) { const n = dizer(txt, acao); if (!avisaYT) return; const r = await YouTube.votar(que, v.id); if (n === falas && !recado.hidden) dizer(txt + ' ' + RESPOSTA[r], acao); }
   function votar(v, n) {
     const era = voto(v), tira = era === n, vid = {...retrato(v)}; votos.delete(v.id); if (!tira) votos.set(v.id, {v: vid, n, q: Date.now()}); gravarVotos();
-    if (tira) { aplicarFiltros(); if (video === v) pintarVoto(); return void contarAoYouTube(n > 0 ? 'tirar gostei' : 'tirar menos', v, n > 0 ? 'Tirei o seu “Gostei”.' : 'Desfeito. Ele pode voltar a aparecer.'); }
+    if (tira) { voltou = v; aplicarFiltros(); if (video === v) pintarVoto(); return void contarAoYouTube(n > 0 ? 'tirar gostei' : 'tirar menos', v, n > 0 ? 'Tirei o seu “Gostei”.' : 'Desfeito. Ele pode voltar a aparecer.'); }
     if (n > 0) { aplicarFiltros(true); pintarVoto(); return void contarAoYouTube('gostei', v, 'Anotado: mais vídeos como este.', ['Desfazer', () => votar(v, 1)]); }
     const antes = vis.length; if (tocando === v) parar(); if (video) fecharVideo(); aplicarFiltros(); const foram = antes - vis.length - 1;
     contarAoYouTube('menos', v, 'Anotado: menos vídeos como este.' + (foram > 0 ? ` Tirei mais ${foram} parecido${foram > 1 ? 's' : ''} do mapa.` : ''), ['Desfazer', () => votar(v, -1)]);
@@ -207,7 +208,7 @@ function criar({aoSair, maisDaHome}) {
   const soltos = new Set();
   function dobrar() {
     if (canais) return; const frente = new Set(tudo.filter(v => v.copias)); for (const v of tudo) v.pilha = v.copias = null; if (F().separados) return;
-    for (const g of Ideias.repetidos(tudo.filter(v => !soltos.has(v) && passa.filtro(v)), Sentido)) { const f = g.find(v => v === video || v === tocando) || g.find(v => frente.has(v)) || g[0]; f.copias = g.filter(v => v !== f); f.copias.forEach(v => v.pilha = f); }
+    for (const g of Ideias.repetidos(tudo.filter(v => !soltos.has(v) && passa.filtro(v)), Sentido)) { const f = g.find(v => v === video || v === tocando) || g.find(v => v === voltou) || g.find(v => frente.has(v)) || g[0]; f.copias = g.filter(v => v !== f); f.copias.forEach(v => v.pilha = f); }
   }
   function refazerVisiveis() {
     dobrar();
@@ -669,7 +670,7 @@ function criar({aoSair, maisDaHome}) {
   addEventListener('resize', () => ativo && medir());
 
   const extras = Extras.criar({el, item, nome, raiz, sombra, painel, abas, faixa: modoMapa, gavetas, calmo, dizer, PAUSADO, conhecidos, conhecer, conferir, cam, px, area, capa, quando, retrato, temaDe, copia, brotos, daHome, F, guardarNoNavegador, carregarModelo, lerPagina, buscarParecidos, candidatosDe: async v => v.fila ||= await candidatos(v), passaFiltro: v => passa.filtro(v), salvo: v => salvos.has(v.id),
-    ligar, trazer, soVideos, separar, guardar, votar, voto, gostados: () => [...votos.values()].filter(x => x.n > 0).map(x => conhecidos.get(x.v.id) || (conhecer([x.v]), conhecidos.get(x.v.id))), esconderCanal, emOutraGuia, crescer, recolher, lembrarProgresso, isolar, verCanais, usarOrigem, abrirGaveta, abrirVideo, fecharVideo, tocar, player, voar, enquadrar, pintar,
+    ligar, trazer, soVideos, separar, guardar, votar, voto, parente, detalhar, preparar: () => Sentido.preparar(V), guardados: () => [...salvos.values()], visto: id => progresso[id] || 0, gostados: () => [...votos.values()].filter(x => x.n > 0).map(x => conhecidos.get(x.v.id) || (conhecer([x.v]), conhecidos.get(x.v.id))), esconderCanal, emOutraGuia, crescer, recolher, lembrarProgresso, isolar, verCanais, usarOrigem, abrirGaveta, abrirVideo, fecharVideo, tocar, player, voar, enquadrar, pintar,
     get vis() { return vis; }, get videos() { return (canais || {tudo}).tudo; }, get video() { return video; }, get tocando() { return tocando; }, get gaveta() { return gaveta; }, get isolado() { return isolado; }, get origem() { return origem; }, get canais() { return !!canais; }, get trilho() { return trilho; }, set trilho(t) { trilho = t; extras.mudou(); }, set mexeu(m) { mexeu = m; }});
   return {
     get aberto() { return ativo; }, receber,

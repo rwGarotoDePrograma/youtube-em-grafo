@@ -9,6 +9,7 @@ function criar({aoSair, maisDaHome}) {
   const casa = el('div'); casa.style.cssText = 'position:fixed;inset:-2px;z-index:2147483000;background:#191715';
   const sombra = casa.attachShadow({mode: 'closed'});
   const tela = el('canvas', {role: 'img', 'aria-label': 'Mapa de vídeos ligados por assunto. Pelo teclado, use a busca ou volte para o YouTube.'}), ctx = tela.getContext('2d');
+  const BORRAO = 8, halo = el('canvas', {ariaHidden: 'true'}), hc = halo.getContext('2d', {willReadFrequently: true});
   const q = el('input', {type: 'search', placeholder: 'Buscar no mapa ou no YouTube', autocomplete: 'off', spellcheck: false, 'aria-label': 'Buscar no mapa ou no YouTube'});
   q.id = 'q'; const achados = el('div', {id: 'achados', hidden: true});
   const bMais = el('button', {textContent: 'Mais da home'});
@@ -21,7 +22,7 @@ function criar({aoSair, maisDaHome}) {
   const bTitulo = el('button', {className: 'titulo', title: 'Mostrar os parecidos deste vídeo', onclick: () => { foco = false; tocando && abrirVideo(tocando); }}), bAmplia = el('button', {className: 'acao', onclick: () => ampliar(!foco)}), linkGuia = el('a', {className: 'acao', target: '_blank', rel: 'noopener', textContent: 'Outra guia'});
   const lugar = el('div', {className: 'lugar'}), toca = el('section', {id: 'toca', hidden: true, 'aria-label': 'Tocando agora'}, lugar, el('div', {className: 'barra'}, bTitulo, el('div', {}, bAmplia, linkGuia, el('button', {className: 'acao', textContent: 'Fechar', onclick: () => parar()})))), modoMapa = el('div', {id: 'faixa', hidden: true}), recado = el('p', {id: 'recado', role: 'status', hidden: true});
   const abas = el('div', {className: 'abas'}, bFiltros); filtros.caixa.classList.add('gaveta');
-  const raiz = el('div', {id: 'raiz'}, tela, aviso,
+  const raiz = el('div', {id: 'raiz'}, halo, tela, aviso,
     el('header', {}, el('div', {className: 'esq'}, el('div', {className: 'busca'}, q, achados), abas),
       el('div', {className: 'modo', role: 'group', 'aria-label': 'Visão'}, el('button', {textContent: 'Grafo', 'aria-pressed': 'true'}), el('button', {textContent: 'YouTube', 'aria-pressed': 'false', onclick: () => aoSair()}))),
     dica, modoMapa, recado, filtros.caixa,
@@ -69,6 +70,9 @@ function criar({aoSair, maisDaHome}) {
     a.viz.set(b, l); b.viz.set(a, l); const f = {a, b, auto, s: Math.min(1, .35 + .6 * l.f)}; todosFios.push(f); if (a.vis && b.vis) fios.push(f);
   }
   const provados = (v, lista, prova = Sentido.laco) => lista.filter(u => u !== v && !v.viz.has(u)).map(u => [u, prova(v, u)]).filter(p => p[1]).sort((a, b) => b[1].f - a[1].f);
+  const temProva = (a, b, pares) => { if (a.viz.has(b)) return; const l = Sentido.laco(a, b); if (l) for (const [x, y] of [[a, b], [b, a]]) (pares.get(x) || pares.set(x, []).get(x)).push([y, l]); };
+  const amarrar = (pares, max) => { for (const v of vis) (pares.get(v) || []).filter(([u]) => u.vis && !v.viz.has(u)).sort((a, b) => b[1].f - a[1].f).slice(0, max).forEach(([u, l]) => ligar(v, u, l, true)); };
+  function tecer(max) { const pares = new Map(); for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) temProva(vis[i], vis[j], pares); amarrar(pares, max); }
   const ligarAoMapa = (v, max) => provados(v, vis).slice(0, max).forEach(([u, l]) => ligar(v, u, l, true));
   function mostrar(v, x, y) {
     if (v.on) return; v.on = true; v.x = x; v.y = y; v.vx = v.vy = 0; v.nasc = calmo ? 1 : 0;
@@ -111,7 +115,7 @@ function criar({aoSair, maisDaHome}) {
       const fila = [grupos[0]], resto = new Set(grupos.slice(1));
       while (resto.size) { const u = fila.at(-1), p = [...resto].map(g => [g, perto(u.membros, g.membros)]).sort((a, b) => b[1] - a[1])[0][0]; fila.push(p); resto.delete(p); }
       fila.forEach((g, i) => { const an = i / fila.length * Math.PI * 2, r = i % 2 ? 560 : 340; g.membros.forEach((v, k) => mostrar(v, Math.cos(an) * r * 1.5 + Math.cos(k * 2.4) * 80, Math.sin(an) * r * .8 + Math.sin(k * 2.4) * 60)); });
-      if (F().guardados) trazerGuardados(); refazerVisiveis(); contar(); vis.forEach(v => ligarAoMapa(v, 3));
+      if (F().guardados) trazerGuardados(); refazerVisiveis(); contar(); tecer(3);
       calor = 1; for (let i = 0; i < 300; i++) passo();
       aviso.hidden = true; dica.hidden = false;
     } else {
@@ -158,12 +162,21 @@ function criar({aoSair, maisDaHome}) {
     if (v.canal || v.det) return Promise.resolve(); if (v.lendoDet) return v.lendoDet; porLer++;
     return v.lendoDet = YouTube.detalhes(v.id, ja).then(d => { chegou = true; if (!v.det) guardarDetalhes(v, d); }, e => { v.lendoDet = null; if (!e.pausa) console.warn('[YouTube em grafo] detalhes', v.id, e); }).finally(() => { porLer--; if (v.on && chegou) { clearTimeout(refazer); refazer = setTimeout(religar, porLer ? 6000 : 400); } });
   }
-  function religar() {
-    clearTimeout(refazer); if (!tudo.length) return; if (!ativo || canais || isolado || crescendo()) { refazer = setTimeout(religar, 3000); return; }
-    chegou = false; epoca++; versao++; Sentido.preparar(V); const eram = new Set(todosFios.filter(f => f.auto)), chave = f => f.a.id < f.b.id ? f.a.id + f.b.id : f.b.id + f.a.id, antes = new Set([...eram].map(chave));
+  // devolve a vez para a tela a cada fatia de trabalho, para o mapa não congelar
+  const respira = () => new Promise(r => setTimeout(r)); let religando = false;
+  async function religar() {
+    const depois = ms => { clearTimeout(refazer); refazer = setTimeout(religar, ms); }; clearTimeout(refazer); if (!tudo.length || religando) return; if (!ativo || canais || isolado || crescendo()) return depois(3000);
+    religando = true; const era = geracao, n = tudo.length, pares = new Map(); let t = performance.now(); chegou = false; const vale = () => era === geracao && ativo && !canais && !isolado && !crescendo() && tudo.length === n;
+    try {
+      Sentido.preparar(V); const l = [...tudo];
+      for (const v of l) { Sentido.assunto(v); if (performance.now() - t > 6) { await respira(); if (!vale()) return depois(1500); t = performance.now(); } }
+      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const p = Sentido.laco(l[i], l[j]); if (p) for (const [x, y] of [[l[i], l[j]], [l[j], l[i]]]) (pares.get(x) || pares.set(x, []).get(x)).push([y, p]); if (!(j & 15) && performance.now() - t > 6) { await respira(); if (!vale()) return depois(1500); t = performance.now(); } }
+      await respira(); if (!vale()) return depois(1500);
+    } finally { religando = false; }
+    epoca++; versao++; const eram = new Set(todosFios.filter(f => f.auto)), chave = f => f.a.id < f.b.id ? f.a.id + f.b.id : f.b.id + f.a.id, antes = new Set([...eram].map(chave));
     for (const f of eram) { f.a.viz.delete(f.b); f.b.viz.delete(f.a); } todosFios = todosFios.filter(f => !f.auto); fios = fios.filter(f => !f.auto);
-    arrumar(tudo.filter(v => !v.g?.fixo)); refazerVisiveis(); vis.forEach(v => ligarAoMapa(v, 3)); contar();
-    const agora = todosFios.filter(f => f.auto).map(chave), mudou = agora.filter(k => !antes.has(k)).length + [...antes].filter(k => !agora.includes(k)).length;
+    arrumar(tudo.filter(v => !v.g?.fixo)); refazerVisiveis(); amarrar(pares, 3); contar();
+    const agora = todosFios.filter(f => f.auto).map(chave), mudou = agora.filter(k => !antes.has(k)).length + (eles => [...antes].filter(k => !eles.has(k)).length)(new Set(agora));
     if (mudou) { calor = Math.max(calor, calmo ? .2 : .55); if (mudou > 9 && !avisou && recado.hidden) { avisou = true; dizer('Li as descrições e refiz as ligações.'); } } if (video && !video.canal && video.fila) { const c = painel.querySelector('.itens'); if (c && !c.matches(':hover, :focus-within')) listarLigados(video, c); } pintar();
   }
   const crescendo = () => tudo.some(v => v.crescendo || v.pedindo);
@@ -353,6 +366,7 @@ function criar({aoSair, maisDaHome}) {
   function sairDoTrilho() { if (trilho) { trilho = null; extras.mudou(); pintar(); } }
 
   /* ---------- física ---------- */
+  let N = new Float64Array(0), ultimoPasso = 0;
   function passo() {
     const n = vis.length; for (const g of grupos) g.x = g.y = g.n = 0;
     for (const v of vis) { v.g.x += v.x; v.g.y += v.y; v.g.n++; }
@@ -363,17 +377,20 @@ function criar({aoSair, maisDaHome}) {
       const dx = b.x - a.x || .1, dy = (b.y - a.y || .1) * 1.15, d = Math.hypot(dx, dy), f = a.r + b.r - d; if (f <= 0) continue;
       const w = f / d * .16 / (a.n + b.n); a.px -= dx * w * b.n; a.py -= dy * w * b.n; b.px += dx * w * a.n; b.py += dy * w * a.n;
     }
-    for (let i = 0; i < n; i++) {
-      const a = vis[i];
-      for (let j = i + 1; j < n; j++) {
-        const b = vis[j], junto = a.g === b.g; let dx = b.x - a.x, dy = b.y - a.y; if (!dx && !dy) dx = Math.random() - .5;
-        const d2 = dx * dx + dy * dy + 60;
-        if (d2 < 500000) { const f = (junto ? 120 : 215) * calor / d2; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; }
-        const ox = (a.w + b.w) / 2 + (isolado ? 46 : 16) - Math.abs(dx), oy = (a.h + b.h) / 2 + (isolado ? 62 : junto ? 30 : 48) - Math.abs(dy);
-        if (ox > 0 && oy > 0) { if (ox < oy) { const p = Math.sign(dx || 1) * ox * .4; a.vx -= p; b.vx += p; } else { const p = Math.sign(dy || 1) * oy * .4; a.vy -= p; b.vy += p; } }
+    if (N.length < n * 7) N = new Float64Array(n * 14); const k = new Map(grupos.map((g, i) => [g, i])), fx = isolado ? 46 : 16, fy = isolado ? 62 : 0;
+    for (let i = 0; i < n; i++) { const v = vis[i], o = i * 7; N[o] = v.x; N[o + 1] = v.y; N[o + 2] = v.w / 2; N[o + 3] = v.h / 2; N[o + 4] = N[o + 5] = 0; N[o + 6] = k.get(v.g) ?? -1; }
+    for (let i = 0; i < n * 7; i += 7) {
+      const x = N[i], y = N[i + 1], w = N[i + 2] + fx, h = N[i + 3], g = N[i + 6]; let ax = 0, ay = 0;
+      for (let j = i + 7; j < n * 7; j += 7) {
+        const junto = N[j + 6] === g, dy = N[j + 1] - y; let dx = N[j] - x; if (!dx && !dy) dx = Math.random() - .5;
+        const d2 = dx * dx + dy * dy + 60; if (d2 >= 500000) continue;
+        const f = (junto ? 120 : 215) * calor / d2; let px = dx * f, py = dy * f;
+        const ox = w + N[j + 2] - Math.abs(dx); if (ox > 0) { const oy = h + N[j + 3] + (fy || (junto ? 30 : 48)) - Math.abs(dy); if (oy > 0) { if (ox < oy) px += (dx < 0 ? -.4 : .4) * ox; else py += (dy < 0 ? -.4 : .4) * oy; } }
+        ax -= px; ay -= py; N[j + 4] += px; N[j + 5] += py;
       }
-      a.vx += ((a.g.x - a.x) * .08 - a.x * .011 + a.g.px) * calor; a.vy += ((a.g.y - a.y) * .08 - a.y * .024 + a.g.py) * calor;
+      N[i + 4] += ax; N[i + 5] += ay;
     }
+    for (let i = 0; i < n; i++) { const a = vis[i], o = i * 7; a.vx += N[o + 4] + ((a.g.x - a.x) * .08 - a.x * .011 + a.g.px) * calor; a.vy += N[o + 5] + ((a.g.y - a.y) * .08 - a.y * .024 + a.g.py) * calor; }
     for (const {a, b, s} of fios) {
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, junto = a.g === b.g, f = (d - (junto ? 115 : 190)) / d * .11 * s * calor * (junto ? 1 : .35);
       a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
@@ -405,8 +422,25 @@ function criar({aoSair, maisDaHome}) {
   }
 
   /* ---------- desenho ---------- */
+  /* O que não muda de um quadro para o outro (capa recortada, título, nome do assunto, brilho) é desenhado uma vez e depois só copiado.
+     Cada quadro prepara poucas peças novas; as que faltam entram nos seguintes, em vez de travar um quadro só. */
+  let vagas = 0, falta = false, letras = 0; const forma = new OffscreenCanvas(1, 1), fc = forma.getContext('2d');
+  function peca(dono, qual, chave, w, h, faz) {
+    const tem = dono[qual]; if (tem?.chave === chave) return tem.img; if (vagas <= 0) { falta = true; return tem?.img || null; }
+    vagas--; forma.width = Math.max(1, Math.ceil(w * dpr)); forma.height = Math.max(1, Math.ceil(h * dpr)); fc.setTransform(dpr, 0, 0, dpr, 0, 0); faz(fc); tem?.img.close(); const img = forma.transferToImageBitmap(); dono[qual] = {chave, img}; return img;
+  }
+  const degrau = w => 2 ** (Math.ceil(Math.log2(Math.min(320, Math.max(24, w))) * 2) / 2); // a capa é refeita só quando o tamanho muda bastante
+  const capaPronta = (v, w) => { const l = degrau(w), a = l * 9 / 16; return peca(v, 'pronta', v.img.width + '|' + l + '|' + dpr, l, a, c => { c.beginPath(); c.roundRect(0, 0, l, a, Math.min(8, w * .07) * l / w); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(v.img, 0, 0, l, a); }); };
+  function letreiro(dono, qual, chave, linhas, fonte, passo, contorno, sombra) {
+    if (dono[qual]?.chave === chave) return dono[qual]; if (vagas <= 0) { falta = true; return dono[qual] || null; }
+    const ls = linhas(); ctx.font = fonte; const w = Math.max(...ls.map(l => ctx.measureText(l).width)) + 12, h = ls.length * passo + 14;
+    peca(dono, qual, chave, w, h, c => { c.font = fonte; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineJoin = 'round'; c.lineWidth = contorno; c.strokeStyle = sombra; c.fillStyle = '#efeae3'; ls.forEach((l, i) => { c.strokeText(l, w / 2, 5 + i * passo); c.fillText(l, w / 2, 5 + i * passo); }); });
+    return Object.assign(dono[qual], {w, h});
+  }
+  document.fonts?.addEventListener?.('loadingdone', () => { letras++; pintar(); });
+  const redondo = x => Math.round(x * dpr) / dpr;
   function luzDe(v) {
-    if (v.luz) return v.luz; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (v.luz) return v.luz; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d', {willReadFrequently: true}), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     r.addColorStop(0, cor(v, 1)); r.addColorStop(.5, cor(v, .3)); r.addColorStop(1, cor(v, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return v.luz = c;
   }
   function quebrar(txt, max, linhas) {
@@ -428,16 +462,21 @@ function criar({aoSair, maisDaHome}) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, larg, alt);
     const foco = sobre || video, nos = trilho && !filtro && new Set(trilho.nos), acesa = v => filtro ? filtro.has(v) : nos && !sobre && !video ? nos.has(v) : !foco || v === foco || foco.viz.has(v);
     for (const v of vis) v.a += ((acesa(v) ? 1 : .16) - v.a) * (calmo ? 1 : .22);
-    ctx.globalCompositeOperation = 'lighter';
+    // o brilho é só um borrão: vai numa tela pequena, atrás, que o navegador estica
+    const e = 1 / BORRAO; hc.setTransform(1, 0, 0, 1, 0, 0); hc.globalCompositeOperation = 'source-over'; hc.clearRect(0, 0, halo.width, halo.height); hc.globalCompositeOperation = 'lighter';
     for (const v of vis) {
       const [x, y] = px(v.x, v.y), r = v.w * cam.k * (v === foco ? 2.8 : 1.7); if (x + r < 0 || x - r > larg || y + r < 0 || y - r > alt) continue;
-      ctx.globalAlpha = (v === foco ? .3 : .13) * v.a * v.nasc; ctx.drawImage(luzDe(v), x - r, y - r, r * 2, r * 2);
+      hc.globalAlpha = (v === foco ? .3 : .13) * v.a * v.nasc; hc.drawImage(luzDe(v), (x - r) * e, (y - r) * e, r * 2 * e, r * 2 * e);
     }
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    for (const {a, b, s} of fios) {
-      const [x1, y1] = px(a.x, a.y), [x2, y2] = px(b.x, b.y), vivo = foco && (a === foco || b === foco), g = ctx.createLinearGradient(x1, y1, x2, y2), o = vivo ? .95 : .55 * Math.min(a.a, b.a) * Math.min(a.nasc, b.nasc);
-      g.addColorStop(0, cor(a, o)); g.addColorStop(1, cor(b, o)); ctx.strokeStyle = g; ctx.lineWidth = Math.max(.7, (vivo ? 2.6 : 1.5) * s * Math.sqrt(cam.k)); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (const f of fios) {
+      const {a, b, s} = f, [x1, y1] = px(a.x, a.y), [x2, y2] = px(b.x, b.y); if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > larg || Math.max(y1, y2) < 0 || Math.min(y1, y2) > alt) continue;
+      const vivo = foco && (a === foco || b === foco); ctx.lineWidth = Math.max(.7, (vivo ? 2.6 : 1.5) * s * Math.sqrt(cam.k));
+      if (vivo) { const g = ctx.createLinearGradient(x1, y1, x2, y2); g.addColorStop(0, cor(a, .95)); g.addColorStop(1, cor(b, .95)); ctx.globalAlpha = 1; ctx.strokeStyle = g; }
+      else { if (f.ka !== a.k || f.kb !== b.k) { f.ka = a.k; f.kb = b.k; f.tom = `rgb(${a.k.map((c, i) => Math.round((c + b.k[i]) / 2))})`; } ctx.globalAlpha = .55 * Math.min(a.a, b.a) * Math.min(a.nasc, b.nasc); ctx.strokeStyle = f.tom; }
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
+    ctx.globalAlpha = 1;
     if (nos) { // o caminho da ponte, da sequência ou do passeio
       ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(239,234,227,.85)'; ctx.beginPath(); let antes = null; for (const v of trilho.nos) { if (!v.vis) continue; const p = px(v.x, v.y); antes ? ctx.lineTo(...p) : ctx.moveTo(...p); antes = v; } ctx.stroke();
     }
@@ -448,10 +487,11 @@ function criar({aoSair, maisDaHome}) {
       if (w < 15) { ctx.globalAlpha = v.a; ctx.fillStyle = cor(v, 1); ctx.beginPath(); ctx.arc(x, y, Math.max(2, w * .3), 0, 7); ctx.fill(); ctx.globalAlpha = 1; continue; }
       const r = Math.min(8, w * .07);
       if (v.copias) for (const n of [2, 1]) { ctx.globalAlpha = v.a * (n === 2 ? .35 : .6); ctx.fillStyle = cor(v, 1); ctx.beginPath(); ctx.roundRect(x - w / 2 + n * w * .035, y - h / 2 - n * h * .075, w * (1 - n * .07), h * .5, r); ctx.fill(); }
-      ctx.globalAlpha = 1; ctx.save(); ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, r); ctx.fillStyle = '#191715'; ctx.fill(); ctx.clip(); ctx.globalAlpha = v.a * (v === foco || v === tocando || nos?.has(v) ? 1 : rolou(v) || v.visto && !v.prog ? .38 : v.prog > .02 ? .75 : 1);
-      if (v.img) ctx.drawImage(v.img, x - w / 2, y - h / 2, w, h); else { ctx.fillStyle = cor(v, .5); ctx.fillRect(x - w / 2, y - h / 2, w, h); }
-      if (v.prog > .02 && !rolou(v)) { ctx.globalAlpha = v.a; const e = Math.max(2, h * .05); ctx.fillStyle = 'rgba(25,23,21,.75)'; ctx.fillRect(x - w / 2, y + h / 2 - e, w, e); ctx.fillStyle = '#ee5b50'; ctx.fillRect(x - w / 2, y + h / 2 - e, w * v.prog, e); }
-      ctx.restore();
+      const claro = v.a * (v === foco || v === tocando || nos?.has(v) ? 1 : rolou(v) || v.visto && !v.prog ? .38 : v.prog > .02 ? .75 : 1), pronta = v.img && capaPronta(v, w); ctx.globalAlpha = 1;
+      if (claro < .99 || !pronta) { ctx.fillStyle = '#191715'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, r); ctx.fill(); }
+      ctx.globalAlpha = claro; if (pronta) ctx.drawImage(pronta, x - w / 2, y - h / 2, w, h); else { ctx.fillStyle = cor(v, .5); ctx.fill(); }
+      if (v.prog > .02 && !rolou(v)) { ctx.globalAlpha = v.a; const e = Math.max(2, h * .05), q = Math.min(e, r); ctx.fillStyle = 'rgba(25,23,21,.75)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y + h / 2 - e, w, e, [0, 0, q, q]); ctx.fill(); ctx.fillStyle = '#ee5b50'; ctx.beginPath(); ctx.roundRect(x - w / 2, y + h / 2 - e, w * v.prog, e, [0, 0, 0, q]); ctx.fill(); }
+      ctx.globalAlpha = 1;
       if (v.crescendo) { ctx.strokeStyle = cor(v, 1); ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.roundRect(x - w / 2 - 6, y - h / 2 - 6, w + 12, h + 12, r + 6); ctx.stroke(); ctx.setLineDash([]); }
       if (w > 30 && v.a > .4) { const n = extras.marca(v), t = nos ? trilho.livre ? 0 : trilho.nos.indexOf(v) + 1 : 0, f = extras.posicao(v); if (n) { ctx.strokeStyle = '#efeae3'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8, r + 4); ctx.stroke(); }
         if (n || t) selo(x - w / 2, y - h / 2, String(n || t), true); else if (f) selo(x - w / 2, y - h / 2, w > 90 ? `Fila ${f}` : String(f)); if (v.copias) selo(x + w / 2, y - h / 2, w > 90 ? `${v.copias.length + 1} canais` : `+${v.copias.length}`); }
@@ -461,35 +501,41 @@ function criar({aoSair, maisDaHome}) {
     for (const v of ordem) {
       const w = v.w * cam.k * (v === foco ? 1.18 : 1); if (v === extras.espiado || v !== sobre && (w < (v.canal ? 30 : 104) || v.a < .5)) continue;
       const [x, y] = px(v.x, v.y); if (x < -200 || x > larg + 200 || y < -200 || y > alt + 50) continue;
+      if (v !== sobre) {
+        const max = Math.max(100, w - w % 24), fonte = `400 13px ${FONTE}`, l = letreiro(v, 'letra', max + '|' + letras + '|' + dpr + '|' + nome(v), () => { ctx.font = fonte; return quebrar(nome(v), max, 2); }, fonte, 17, 4, 'rgba(25,23,21,.8)');
+        if (l) { ctx.globalAlpha = Math.min(1, v.a); ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y + v.h * cam.k * (v === foco ? .59 : .5) + 2), l.w, l.h); ctx.globalAlpha = 1; } continue;
+      }
       ctx.font = `400 13px ${FONTE}`; const ls = quebrar(nome(v), Math.max(v === sobre ? 190 : 100, w), 2), y0 = y + v.h * cam.k * (v === foco ? .59 : .5) + 7;
       if (v === sobre) { const m = Math.max(...ls.map(l => ctx.measureText(l).width)); ctx.fillStyle = 'rgba(25,23,21,.94)'; ctx.beginPath(); ctx.roundRect(x - m / 2 - 8, y0 - 3, m + 16, ls.length * 17 + 6, 6); ctx.fill(); }
-      ctx.fillStyle = '#efeae3'; ctx.globalAlpha = Math.min(1, v.a); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(25,23,21,.8)'; ls.forEach((l, i) => { if (v !== sobre) ctx.strokeText(l, x, y0 + i * 17); ctx.fillText(l, x, y0 + i * 17); }); ctx.globalAlpha = 1;
+      ctx.fillStyle = '#efeae3'; ctx.globalAlpha = Math.min(1, v.a); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(25,23,21,.8)'; ls.forEach((l, i) => ctx.fillText(l, x, y0 + i * 17)); ctx.globalAlpha = 1;
     }
     rotulos = []; const o = Math.max(0, Math.min(1, ((isolado ? 9 : 1.5) - cam.k) / .5)) * (foco || filtro || nos ? .25 : 1);
     if (o > 0) {
-      ctx.textBaseline = 'alphabetic'; ctx.font = `400 ${estreito() ? 14 : Math.max(17, Math.min(30, 34 * cam.k))}px ${FONTE}`;
+      ctx.textBaseline = 'alphabetic'; const corpo = estreito() ? 14 : Math.round(Math.max(17, Math.min(30, 34 * cam.k))), fonte = `400 ${corpo}px ${FONTE}`; ctx.font = fonte;
       const postos = [];
       for (const g of [...grupos].sort((a, b) => b.membros.length - a.membros.length)) {
         const m = g.nome ? g.membros : []; if (!m.length) continue;
         const cx = m.reduce((s, v) => s + v.x, 0) / m.length, topo = Math.min(...m.map(v => v.y - v.h / 2)), pe = Math.max(...m.map(v => v.y + v.h / 2));
-        const lg = ctx.measureText(g.nome).width / 2 / cam.k, at = 30 / cam.k, cobre = (y0, y1) => vis.filter(v => Math.abs(v.x - cx) < lg + v.w / 2 && v.y + v.h / 2 > y0 && v.y - v.h / 2 < y1).length;
+        const som = g.nome + corpo + letras; if (g.som !== som) { ctx.font = fonte; g.som = som; g.larg = ctx.measureText(g.nome).width; } const lg = g.larg / 2 / cam.k, at = 30 / cam.k, cobre = (y0, y1) => vis.filter(v => Math.abs(v.x - cx) < lg + v.w / 2 && v.y + v.h / 2 > y0 && v.y - v.h / 2 < y1).length;
         const meia = lg * cam.k + 6, bate = y => postos.some(p => Math.abs(p[0] - x) < p[2] + meia && Math.abs(p[1] - y) < 28), x = px(cx, 0)[0], cima = px(0, topo)[1], pes = px(0, pe)[1] + 38;
         let y = cobre(topo - at, topo - 1) > cobre(pe + 1, pe + at) ? pes : cima; if (bate(y)) y = y === cima ? pes : cima; if (bate(y)) continue; postos.push([x, y, meia]); if (o > .2) rotulos.push([x, y - 16, meia, g]);
-        ctx.globalAlpha = o; ctx.strokeStyle = 'rgba(25,23,21,.85)'; ctx.lineWidth = 6; ctx.strokeText(g.nome, x, y - 9); ctx.fillStyle = '#efeae3'; ctx.fillText(g.nome, x, y - 9); if (g === noRotulo) ctx.fillRect(x - meia + 6, y - 4, meia * 2 - 12, 2);
+        const l = letreiro(g, 'letra', som + '|' + dpr, () => [g.nome], fonte, corpo, 6, 'rgba(25,23,21,.85)'); ctx.globalAlpha = o; if (l) ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y - 9 - corpo * .93 - 5), l.w, l.h); ctx.fillStyle = '#efeae3'; if (g === noRotulo) ctx.fillRect(x - meia + 6, y - 4, meia * 2 - 12, 2);
       }
       ctx.globalAlpha = 1;
     }
   }
   function quadro(t) {
     pedido = 0; if (!ativo) return; let mais = false;
-    if (calor > .02) { passo(); mais = true; }
+    // num monitor de 200 Hz o mapa não precisa de 200 contas por segundo
+    if (calor > .02) { mais = true; if (t - ultimoPasso >= 7) { ultimoPasso = t; passo(); } }
+    vagas = 14; falta = false;
     for (const v of vis) if (v.nasc < 1) { v.nasc = Math.min(1, v.nasc + .06); mais = true; }
     if (voo) {
       const p = Math.min(1, Math.max(0, t - voo.t0) / voo.ms), e = 1 - (1 - p) ** 3, d = voo.fn();
       cam.k = voo.de.k * (d.k / voo.de.k) ** e; cam.x = voo.de.x + (d.x - voo.de.x) * e; cam.y = voo.de.y + (d.y - voo.de.y) * e;
       if (p >= 1 && calor < .06) voo = null; mais = true;
     }
-    const antes = vis.map(v => v.a); desenhar(); if (mais || vis.some((v, i) => Math.abs(v.a - antes[i]) > .004)) pintar();
+    const antes = vis.map(v => v.a); desenhar(); if (mais || falta || vis.some((v, i) => Math.abs(v.a - antes[i]) > .004)) pintar();
   }
   function pintar() { if (ativo) pedido ||= requestAnimationFrame(quadro); }
 
@@ -517,7 +563,8 @@ function criar({aoSair, maisDaHome}) {
   const SO_O_PLAYER = `html,body{overflow:hidden!important;background:#000!important}
     body :not(#movie_player,#movie_player *){visibility:hidden!important;pointer-events:none!important}
     #movie_player{visibility:visible!important;pointer-events:auto!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:99999!important;border-radius:0!important;background:#000}
-    #movie_player .html5-video-container{width:100%!important;height:100%!important}#movie_player video{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain!important}`;
+    #movie_player .html5-video-container{width:100%!important;height:100%!important}#movie_player video{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain!important}
+    ytd-watch-flexy #below,ytd-watch-flexy #secondary{display:none!important}`; // comentários e recomendados nem chegam a carregar
   function tocador(v) {
     const f = el('iframe', {src: endereco(v.id), allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, title: nome(v)}); f.style.opacity = 0;
     // a página refaz a si mesma ao carregar e apaga o estilo, então ele é conferido enquanto o player existir
@@ -550,8 +597,12 @@ function criar({aoSair, maisDaHome}) {
   function tocar(v, porque = '') {
     if (tocando !== v || idAgora !== v.id) {
       const era = tocando, f = lugar.firstChild, d = f?.contentDocument; tocando = v; idAgora = v.id; bTitulo.textContent = nome(v); if (era && era !== v && video === era) painel.querySelector('.tela')?.replaceWith(cartaz(era));
-      // em tela cheia troca o vídeo por dentro do player; recarregar a página sairia da tela cheia
-      let trocou = false; if (d?.fullscreenElement) try { d.querySelector('#movie_player').wrappedJSObject.loadVideoById(v.id); f.dataset.trocado = v.id; delete f.dataset.pegou; trocou = true; } catch (e) { console.warn('[YouTube em grafo]', e); }
+      // com o player já aberto, troca o vídeo por dentro dele: abre bem mais rápido, e em tela cheia recarregar a página sairia dela
+      let trocou = false; const p = d?.querySelector('#movie_player'); if (p && (d.fullscreenElement || era && d.querySelector('#movie_player video')?.readyState > 1 && !p.classList.contains('ad-showing'))) try {
+        p.wrappedJSObject.loadVideoById(v.id); f.dataset.trocado = v.id; delete f.dataset.pegou; trocou = true;
+        // se em 4 s ele não pegou o vídeo novo, abre a página dele como antes
+        if (!d.fullscreenElement) setTimeout(() => { if (tocando === v && f.isConnected && f.dataset.trocado === v.id && !f.dataset.pegou && !p.classList.contains('ad-showing')) lugar.replaceChildren(tocador(v)); }, 4000);
+      } catch (e) { console.warn('[YouTube em grafo]', e); }
       if (!trocou) lugar.replaceChildren(tocador(v)); prepararLink(); extras.comecou(v, porque);
     }
     if (video === v) painel.querySelector('.tela')?.replaceWith(el('div', {className: 'tela presa'})); player(); pintar();
@@ -666,7 +717,7 @@ function criar({aoSair, maisDaHome}) {
   tela.oncontextmenu = e => { const v = alvo(e.clientX, e.clientY); if (v && !v.canal) { e.preventDefault(); extras.abrirMenu(v, e.clientX, e.clientY); } };
   tela.onpointerleave = () => { extras.espiar(null); if (sobre) { sobre = null; pintar(); } };
   tela.addEventListener('wheel', e => { e.preventDefault(); extras.espiar(null); mexeuDepois = true; zoomEm(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : e.deltaMode ? .05 : .0014))); }, {passive: false});
-  function medir() { dpr = Math.min(2, devicePixelRatio || 1); larg = innerWidth; alt = innerHeight; tela.width = larg * dpr; tela.height = alt * dpr; if (vis.length && !mexeu) Object.assign(cam, enquadrar(vis)); pintar(); }
+  function medir() { dpr = Math.min(2, devicePixelRatio || 1); larg = innerWidth; alt = innerHeight; tela.width = larg * dpr; tela.height = alt * dpr; halo.width = Math.ceil(larg / BORRAO); halo.height = Math.ceil(alt / BORRAO); if (vis.length && !mexeu) Object.assign(cam, enquadrar(vis)); pintar(); }
   addEventListener('resize', () => ativo && medir());
 
   const extras = Extras.criar({el, item, nome, raiz, sombra, painel, abas, faixa: modoMapa, gavetas, calmo, dizer, PAUSADO, conhecidos, conhecer, conferir, cam, px, area, capa, quando, retrato, temaDe, copia, brotos, daHome, F, guardarNoNavegador, carregarModelo, lerPagina, buscarParecidos, candidatosDe: async v => v.fila ||= await candidatos(v), passaFiltro: v => passa.filtro(v), salvo: v => salvos.has(v.id),

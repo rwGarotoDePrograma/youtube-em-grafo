@@ -57,9 +57,15 @@ var YouTube = (() => {
     const dur = links.filter(x => x !== a).flatMap(textos).find(t => /^\d+(:\d\d)+$/.test(t)) || '';
     return arruma({id: u.searchParams.get('v'), t: (el.querySelector('h3') || a).textContent, c: canal || info.shift() || '', meta: info, dur, prog: (parseFloat(barra?.style.width) || 0) / 100, foto: [...el.querySelectorAll('img[src^="https://yt3."]')][0]?.src || '', casa: donos[0]?.getAttribute('href').split('?')[0] || '', visto: !!el.querySelector('ytd-thumbnail-overlay-resume-playback-renderer, yt-thumbnail-overlay-progress-bar-view-model, [class*="OverlayProgressBar"]')});
   }
+  const lidos = new WeakMap();
   function home() {
     const r = new Map();
-    for (const el of document.querySelectorAll('ytd-browse[page-subtype="home"] ytd-rich-item-renderer')) { const v = daTela(el); if (v && !r.has(v.id)) r.set(v.id, v); }
+    for (const el of document.querySelectorAll('ytd-browse[page-subtype="home"] ytd-rich-item-renderer')) {
+      // o cartão se completa aos poucos; depois de quatro leituras iguais, só volta a ser lido se trocar de vídeo
+      const link = el.querySelector('a[href*="/watch?v="]')?.href || '', m = lidos.get(el); let v = m?.v;
+      if (!m || m.link !== link || m.n < 4) { v = daTela(el); const como = v ? JSON.stringify(v) : ''; lidos.set(el, {link, v, como, n: m && m.link === link && m.como === como && v ? m.n + 1 : 0}); }
+      if (v && !r.has(v.id)) r.set(v.id, v);
+    }
     return [...r.values()];
   }
   // acha o objeto depois de "ytInitialData =" contando chaves, sem executar nada

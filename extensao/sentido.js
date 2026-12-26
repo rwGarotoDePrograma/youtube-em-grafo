@@ -39,15 +39,15 @@ var Sentido = (() => {
     }
     return norma(v);
   }
-  function norma(v) { let m = 0; for (const x of v) m += x * x; m = Math.sqrt(m) || 1; for (let i = 0; i < v.length; i++) v[i] /= m; return v; }
+  function norma(v) { let m = 0; for (let i = 0; i < v.length; i++) m += v[i] * v[i]; m = Math.sqrt(m) || 1; for (let i = 0; i < v.length; i++) v[i] /= m; return v; }
 
   /* Prepara os vídeos: v.vec (sentido) e v.rad (palavras). Recalcula a média quando chegam novos. */
   function preparar(V) {
     for (const v of V) { v.cru ||= vetor(v.t); v.rads ||= [...new Set(palavras(v.t).filter(p => p.length > 2).map(radical))]; }
     const media = new Float32Array(dim || 1), df = new Map();
-    for (const v of V) { v.cru.forEach((x, i) => media[i] += x / V.length); v.rads.forEach(r => df.set(r, (df.get(r) || 0) + 1)); }
+    for (const v of V) { const c = v.cru; for (let i = 0; i < c.length; i++) media[i] += c[i] / V.length; for (const r of v.rads) df.set(r, (df.get(r) || 0) + 1); }
     for (const v of V) {
-      v.vec = norma(v.cru.map((x, i) => x - media[i])); v.rad = new Map(); let m = 0;
+      const c = v.cru, z = new Float32Array(c.length); for (let i = 0; i < c.length; i++) z[i] = c[i] - media[i]; v.vec = norma(z); v.rad = new Map(); let m = 0;
       for (const r of v.rads) { const w = Math.log((V.length + 1) / df.get(r)); v.rad.set(r, w); m += w * w; }
       m = Math.sqrt(m) || 1; for (const [r, w] of v.rad) v.rad.set(r, w / m);
     }
@@ -69,7 +69,8 @@ var Sentido = (() => {
       const irmaos = canais.get(v.c), tit = new Map(uteis(juntar(v.t)).filter(serve).map(p => [raiz(p), p])); v.assina = new Set(); v.corpo = new Map();
       if (v.c && irmaos.length > 1) for (const k of v.lido.keys()) if (!tit.has(k)) { const n = irmaos.filter(u => u.lido.has(k)).length; if (n > 1 && n >= irmaos.length * .5) v.assina.add(k); }
       for (const [k, x] of v.lido) if (!v.assina.has(k)) v.corpo.set(k, {...x}); v.rico = v.corpo.size >= 6;
-      for (const [k, p] of tit) v.corpo.set(k, {p, w: 2, tit: true}); for (const k of v.corpo.keys()) df.set(k, (df.get(k) || 0) + 1); v.tema = undefined;
+      for (const [k, p] of tit) v.corpo.set(k, {p, w: 2, tit: true}); for (const k of v.corpo.keys()) df.set(k, (df.get(k) || 0) + 1);
+      const jeito = [...v.assina].join(); if (v.temaDet !== v.det || v.temaJeito !== jeito) { v.tema = undefined; v.temaDet = v.det; v.temaJeito = jeito; } // só relê o assunto de quem mudou
     }
     for (const v of com) { let m = 0; for (const x of v.corpo.values()) x.w *= Math.min(1, (x.raro = raridade(x.p) || 16) / 16) ** 2; for (const [k, x] of v.corpo) { x.w *= Math.log((com.length + 1) / df.get(k)); m += x.w ** 2; } m = Math.sqrt(m) || 1; for (const x of v.corpo.values()) x.w /= m; }
   }
@@ -197,7 +198,8 @@ var Sentido = (() => {
   /* Prova de que dois vídeos têm a ver. Sem prova devolve null e não existe ligação.
      A nota de sentido sozinha não serve de prova: títulos com o mesmo jeito de frase enganam. Ela só ordena. */
   const GENERICAS = new Set('explicad explica explain descob assust assombr impossi inacred increv inteli mudara mudou aconte conhec entend escolh perigo comple precis necess especi diferen verdad signif funcio consegu acredi sobrev insane bizarr brasil brazil brasile portug english inscre canal channel react reacts reage reagin reagi oficial compil episod tempor season desafi challe obstac motivo motivos respos questi pergun tornar torna transf testei tested tentei tried secret engrac funny hilari melhor simple rapida rapido gratis free really actual better every things peopl someth gigant antigo antiga pessoa minuto segund primei ultimo ultima grande pequen'.split(' ').map(x => x.slice(0, 6)));
-  const raridade = p => { if (!pronto) return 0; let n = 0; for (const i of pedacos(limpar(p))) n -= notas[i]; return n; };
+  const raras = new Map(); // a mesma palavra é pesada milhares de vezes
+  const raridade = p => { if (!pronto) return 0; let n = raras.get(p); if (n === undefined) { n = 0; for (const i of pedacos(limpar(p))) n -= notas[i]; if (raras.size > 60000) raras.clear(); raras.set(p, n); } return n; };
   const marcas = v => v.marcas ||= new Map(uteis(v.t).filter(p => p.length > 2 && !GENERICAS.has(radical(p)) && raridade(p) >= 17).map(p => [radical(p), p]));
   /* Palavras que dizem o assunto mas aparecem em vídeo de tudo quanto é tema. Sozinhas não ligam. */
   const DE_PASSAGEM = new Set(['ia', 'ai', 'a.i', 'i.a', 'inteligencia artificial', 'artificial intelligence', ...'robo robos tech tecnologia science ciencia ciencias music musica musicas news noticia noticias trailer teaser movie game gaming gameplay podcast entrevista interview meme memes historia curiosidade curiosidades misterio misterios dinheiro money business negocio negocios marketing policia police crime politica animal animais comida food pc cnn globo jornal english ingles spanish espanhol french frances bilionario milionario billionaire millionaire'.split(' ')].map(x => x.includes(' ') ? x : radical(x)));
@@ -207,7 +209,10 @@ var Sentido = (() => {
   const tituloDe = v => { const ps = palavras(semAcento(v.t)); return {has: r => r.includes(' ') ? (' ' + ps.join(' ').replace(/-/g, ' ') + ' ').includes(' ' + r) : (v.rads6 ||= new Set(ps.map(radical))).has(r)}; };
   function laco(a, b) {
     temaDe(a); temaDe(b); marcas(a); marcas(b);
-    const fundo = ricos(a, b), tudo = fundo ? emComum(a, b) : {c: 0, l: []}, c = tudo.c, s = semelhanca(a, b) - (a.c && a.c === b.c ? BONUS_CANAL : 0) + (fundo ? Math.min(.3, c) : 0), iguais = [...a.temas.keys()].filter(t => b.temas.has(t));
+    const fundo = ricos(a, b), tudo = fundo ? emComum(a, b) : {c: 0, l: []}, c = tudo.c, iguais = [...a.temas.keys()].filter(t => b.temas.has(t));
+    // nada em comum: não há prova possível, e a conta de semelhança (a mais cara) nem precisa ser feita
+    if (!iguais.length && !tudo.l.length && !(a.c && a.c === b.c) && ![...a.marcas.keys()].some(r => b.marcas.has(r))) return null;
+    const s = semelhanca(a, b) - (a.c && a.c === b.c ? BONUS_CANAL : 0) + (fundo ? Math.min(.3, c) : 0);
     // só de passagem: a única prova do assunto é uma palavra que cabe em qualquer vídeo
     const passagem = (v, t) => [...v.temas.get(t)].every(r => DE_PASSAGEM.has(r)), firmes = iguais.filter(t => !passagem(a, t) && !passagem(b, t));
     const outros = (v, t) => [...v.assuntos].filter(x => x !== t && !JEITOS.has(x.nome)), juntos = t => { const x = outros(a, t), y = outros(b, t); return x.length && y.length ? (x.some(k => y.includes(k)) ? 1 : -1) : x.length || y.length ? 0 : 1; };
@@ -269,7 +274,7 @@ var Sentido = (() => {
   }
   // quanto dois títulos contam a mesma coisa: palavras específicas em comum, a parte que elas são de tudo o que os dois dizem e do título menor e a semelhança
   const especificas = v => v.espec ||= new Set(uteis(v.t.replace(/#\S+/g, ' ')).filter(p => p.length > 2 && !GENERICAS.has(radical(p)) && !DE_PASSAGEM.has(radical(p)) && !vaga(p) && !/^\d+$/.test(p)).map(raiz));
-  function comuns(a, b) { const x = especificas(a), y = especificas(b); let n = 0; for (const p of x) if (y.has(p)) n++; return {n, parte: n / (x.size + y.size - n || 1), cobre: n / (Math.min(x.size, y.size) || 1), s: semelhanca(a, b) - (a.c && a.c === b.c ? BONUS_CANAL : 0)}; }
+  function comuns(a, b) { const x = especificas(a), y = especificas(b); let n = 0; for (const p of x) if (y.has(p)) n++; return {n, parte: n / (x.size + y.size - n || 1), cobre: n / (Math.min(x.size, y.size) || 1), get s() { return semelhanca(a, b) - (a.c && a.c === b.c ? BONUS_CANAL : 0); }}; }
   return {comuns, assunto: v => temaDe(v), carregar, prepararTemas, organizar, preparar, semelhanca, laco, nucleo, consulta, parente, agrupar, nomear, semAcento: s => semAcento(limpar(s))};
 })();
 if (typeof module !== 'undefined') module.exports = Sentido;

@@ -10,7 +10,7 @@ var Ideias = (() => {
     const l = lista.filter(v => v.c && v.pub && v.pub[1] > agora - 60 * DIA), grupos = [], pares = [];
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
       const a = l[i], b = l[j]; if (a.c === b.c || Math.max(a.pub[0], b.pub[0]) - Math.min(a.pub[1], b.pub[1]) > 3 * DIA) continue;
-      const {n, parte, cobre, s} = S.comuns(a, b); if (n >= 3 && cobre >= .6 && s > .3 || n >= 3 && parte >= .36 && s > .3 || n >= 2 && parte >= .5 && s > .42) pares.push([a, b, s]);
+      const o = S.comuns(a, b), {n, parte, cobre} = o; if (n < 2) continue; const s = o.s; if (n >= 3 && cobre >= .6 && s > .3 || n >= 3 && parte >= .36 && s > .3 || n >= 2 && parte >= .5 && s > .42) pares.push([a, b, s]);
     }
     // cada um precisa repetir quase todos do grupo: sem isso, A parece B, B parece C, e notícias diferentes da mesma pessoa viram uma só
     const bate = new Map(); for (const [a, b] of pares) { (bate.get(a) || bate.set(a, new Set()).get(a)).add(b); (bate.get(b) || bate.set(b, new Set()).get(b)).add(a); }

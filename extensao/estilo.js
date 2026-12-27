@@ -15,7 +15,6 @@ button{cursor:pointer}
 :focus-visible{outline:1px solid var(--tinta);outline-offset:3px}
 ::selection{background:var(--tinta);color:var(--papel)}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
-#nevoa{image-rendering:pixelated;pointer-events:none}
 canvas.mao{cursor:pointer}canvas.puxa{cursor:grabbing}
 
 /* comandos: letra pixelada, sempre no tamanho certo dela (11 ou 22 px) */
@@ -153,7 +152,7 @@ button.tela:hover span{background:var(--tinta);color:var(--papel)}
 @media(max-width:640px){
   header{height:auto;padding:12px 16px 0;grid-template-columns:1fr auto;gap:4px 16px}.busca{grid-column:1/-1;width:100%}.abas{padding:0}
   .gaveta{top:104px}#faixa{top:104px}#toca[data-modo=mini],.filtrando #toca[data-modo=mini]{top:104px}#folha{padding:0 16px 20px}.barras li{grid-template-columns:96px 1fr 3ch}.barras small{display:none}
-  .zoom{right:8px;gap:16px}#toca[data-modo=foco] .barra{display:block}
+  .zoom{right:8px;gap:0 16px;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end}#dica{bottom:92px}#toca[data-modo=foco] .barra{display:block}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 `;

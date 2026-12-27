@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube em grafo",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Mostra a home do YouTube como um mapa de vídeos ligados por assunto. Tudo é calculado no seu computador.",
   "icons": {
     "48": "icones/icone.svg",
@@ -21,7 +21,7 @@
         "youtube.js",
         "resumo.js",
         "estilo.js",
-        "nevoa.js",
+        "som.js",
         "filtros.js",
         "gosto.js",
         "ideias.js",

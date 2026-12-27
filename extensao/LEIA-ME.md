@@ -47,7 +47,8 @@ Cada clique também avisa o YouTube, para mudar a sua home de verdade. Precisa e
 Entre pelo `+` das listas, pelo botão direito ou com Shift+clique no mapa. Quando um vídeo acaba, o próximo começa, inclusive em tela cheia. A fila continua lá depois de fechar o navegador.
 
 ## No mapa
-- As capas aparecem pontilhadas e ganham cor quando você passa o mouse ou abre o vídeo. "Capas em cor", no canto de baixo, deixa todas coloridas e fica guardado.
+- As capas aparecem em preto e branco e ganham cor quando você passa o mouse ou abre o vídeo. "Capas em cor", no canto de baixo, deixa todas coloridas e fica guardado.
+- Passar o mouse e clicar fazem sons curtos, e cada assunto tem a sua nota. Só começam depois do primeiro clique na página, porque o navegador não deixa antes. Com um vídeo tocando, só o clique soa, mais baixo. "Sons", no canto de baixo, desliga.
 - Parar o mouse num vídeo toca, sem som, os momentos mais vistos dele (o gráfico "Mais repetidos" do YouTube), do mais forte ao mais fraco, e mostra a primeira frase do resumo. Vídeo sem esse gráfico, em geral novo ou com poucas visualizações, mostra três pontos espalhados. Em vídeos que não estão na sua home às vezes entra anúncio: aí a prévia para e fica só a capa.
 - Já visto fica apagado; visto pela metade ganha uma barra com o quanto você já viu.
 - A mesma notícia em vários canais vira um vídeo só, com o número de canais. Para ver todos: abra o vídeo, ou use "Separar os repetidos". Nos filtros dá para desligar isso.

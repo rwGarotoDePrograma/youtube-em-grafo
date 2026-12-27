@@ -684,7 +684,7 @@ function criar({aoSair, maisDaHome}) {
 
   /* ---------- sons ---------- */
   // a nota do assunto, com um desvio pequeno de vídeo para vídeo
-  Sons.quando(() => !!tocando); const notaDe = v => Sons.numero(temaDe(v) || v.t) + Sons.numero(v.id) % 3,
+  const notaDe = v => Sons.numero(temaDe(v) || v.t) + Sons.numero(v.id) % 3,
     BOTOES = 'button,a,summary,input[type=checkbox]'; let sob = null;
   sombra.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.(BOTOES) || null; if (b === sob) return; sob = b; if (b && !b.disabled) Sons.passa('botao'); });
   sombra.addEventListener('click', e => {

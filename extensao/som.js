@@ -29,16 +29,20 @@ var Sons = (() => {
   }
   let ligado = true, c = null, fim = null, sono = 0, antes = 0;
   if (typeof browser !== 'undefined') browser.storage.local.get({sons: true}).then(r => { ligado = r.sons; }, () => {});
-  function toca(qual, n) {
-    // antes do primeiro clique na página o navegador não deixa sair som, e insistir só acende o aviso de bloqueio
-    if (!ligado || document.hidden || !c && navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
+  function soar(qual, n) {
     try {
       if (!c) { c = new AudioContext({latencyHint: 'interactive'}); fim = mesa(c); }
       if (c.state === 'suspended') c.resume().catch(() => {}); clearTimeout(sono); sono = setTimeout(() => c.suspend().catch(() => {}), 3000); // parado, não gasta nada
       montar(c, fim, qual, n); return true;
     } catch (e) { console.warn('[YouTube em grafo] som', e); return false; }
   }
+  /* Antes do primeiro clique o navegador não deixa a página do YouTube fazer som. A página de fundo da extensão pode,
+     então até lá é ela que toca; depois do clique o som sai daqui mesmo, sem o caminho a mais. */
+  const livre = () => navigator.userActivation?.hasBeenActive || navigator.getAutoplayPolicy?.('audiocontext') === 'allowed';
+  const pedirAoFundo = (som, n) => { browser.runtime.sendMessage({som, n, t: Date.now()}).catch(() => {}); return true; };
+  const toca = (qual, n) => !ligado || document.hidden ? false : livre() ? soar(qual, n) : pedirAoFundo(qual, n);
+  const acordar = () => { if (ligado && !livre()) pedirAoFundo('acorda'); }; // a página de fundo dorme sozinha; acordada antes, o primeiro som não atrasa
   const passa = (qual, n) => { const agora = performance.now(); if (agora - antes < 60) return false; antes = agora; return toca(qual, n); };
   const numero = txt => { let h = 7; for (const l of txt || '') h = (h * 31 + l.codePointAt(0)) >>> 0; return ((h ^ h >>> 11) >>> 0) % ESCALA.length; };
-  return {toca, passa, numero, montar, mesa, tipos: Object.keys(FEITIO), get ligado() { return ligado; }, ligar(sim) { if (!sim) toca('desliga'); ligado = sim; if (sim) toca('liga'); }};
+  return {toca, passa, soar, acordar, numero, montar, mesa, tipos: Object.keys(FEITIO), get ligado() { return ligado; }, ligar(sim) { if (!sim) toca('desliga'); ligado = sim; if (sim) toca('liga'); }};
 })();

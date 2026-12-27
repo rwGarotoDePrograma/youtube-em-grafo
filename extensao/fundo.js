@@ -31,3 +31,8 @@ browser.runtime.onMessage.addListener((m, de) => {
   // o Zen nem sempre diz de qual guia veio o pedido; sem isso, a nova só não fica ao lado da atual
   return browser.tabs.create({url: 'https://www.youtube.com/watch?v=' + m.guia, active: false, ...(de.tab ? {openerTabId: de.tab.id} : {})}).then(() => true);
 });
+
+// os sons do mapa antes do primeiro clique na página. Pedido velho, de quando esta página dormia, não toca atrasado
+browser.runtime.onMessage.addListener(m => {
+  if (Sons.tipos.includes(m?.som) && Date.now() - m.t < 400) Sons.soar(m.som, Number.isInteger(m.n) && m.n >= 0 ? m.n : 0);
+});

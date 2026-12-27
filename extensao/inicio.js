@@ -15,7 +15,7 @@
     if (!casaBotao) {
       casaBotao = document.createElement('div'); casaBotao.style.cssText = 'position:fixed;z-index:2147483000';
       const s = casaBotao.attachShadow({mode: 'closed'}), e = document.createElement('style'), b = document.createElement('button');
-      e.textContent = ESTILO_BOTAO; b.textContent = 'Ver em grafo'; b.title = 'Atalho: Alt+Shift+G'; b.onclick = () => escolher(true); s.append(e, b);
+      e.textContent = ESTILO_BOTAO; b.textContent = 'Ver em grafo'; b.title = 'Atalho: Alt+Shift+G'; b.onclick = () => escolher(true); s.append(e, b); Letras.mono();
     }
     // o miniplayer do YouTube ocupa o canto direito
     casaBotao.toggleAttribute('esquerda', !!pagina()?.hasAttribute('miniplayer-is-active'));

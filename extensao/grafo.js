@@ -2,14 +2,15 @@
 var Grafo = (() => {
 function criar({aoSair, maisDaHome}) {
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const BROTOS = 8, FONTE = 'Roboto,Arial,sans-serif';
+  const BROTOS = 8, FONTE = "'grafo serifa',Georgia,serif", MONO = "11px 'grafo mono',ui-monospace,monospace", PAPEL = '#0d0d0e', TINTA = '#e6e1d5', FRACA = '#948f85', TENUE = '#343330', SINAL = '#ff4a2b';
   const el = (tag, props = {}, ...f) => { const e = document.createElement(tag); for (const k in props) k in e ? e[k] = props[k] : e.setAttribute(k, props[k]); e.append(...f); return e; };
 
   /* ---------- esqueleto ---------- */
-  const casa = el('div'); casa.style.cssText = 'position:fixed;inset:-2px;z-index:2147483000;background:#191715';
+  const casa = el('div'); casa.style.cssText = 'position:fixed;inset:-2px;z-index:2147483000;background:#0d0d0e';
   const sombra = casa.attachShadow({mode: 'closed'});
   const tela = el('canvas', {role: 'img', 'aria-label': 'Mapa de vídeos ligados por assunto. Pelo teclado, use a busca ou volte para o YouTube.'}), ctx = tela.getContext('2d');
-  const BORRAO = 8, halo = el('canvas', {ariaHidden: 'true'}), hc = halo.getContext('2d', {willReadFrequently: true});
+  // halo = onde há vídeos, numa tela pequena; a névoa de pontos é desenhada a partir dela
+  const BORRAO = 8, PONTO = 3, halo = el('canvas', {ariaHidden: 'true'}), hc = halo.getContext('2d', {willReadFrequently: true}), ceu = el('canvas', {id: 'nevoa', ariaHidden: 'true'}), nevoa = Nevoa(ceu);
   const q = el('input', {type: 'search', placeholder: 'Buscar no mapa ou no YouTube', autocomplete: 'off', spellcheck: false, 'aria-label': 'Buscar no mapa ou no YouTube'});
   q.id = 'q'; const achados = el('div', {id: 'achados', hidden: true});
   const bMais = el('button', {textContent: 'Mais da home'});
@@ -22,11 +23,12 @@ function criar({aoSair, maisDaHome}) {
   const bTitulo = el('button', {className: 'titulo', title: 'Mostrar os parecidos deste vídeo', onclick: () => { foco = false; tocando && abrirVideo(tocando); }}), bAmplia = el('button', {className: 'acao', onclick: () => ampliar(!foco)}), linkGuia = el('a', {className: 'acao', target: '_blank', rel: 'noopener', textContent: 'Outra guia'});
   const lugar = el('div', {className: 'lugar'}), toca = el('section', {id: 'toca', hidden: true, 'aria-label': 'Tocando agora'}, lugar, el('div', {className: 'barra'}, bTitulo, el('div', {}, bAmplia, linkGuia, el('button', {className: 'acao', textContent: 'Fechar', onclick: () => parar()})))), modoMapa = el('div', {id: 'faixa', hidden: true}), recado = el('p', {id: 'recado', role: 'status', hidden: true});
   const abas = el('div', {className: 'abas'}, bFiltros); filtros.caixa.classList.add('gaveta');
-  const raiz = el('div', {id: 'raiz'}, halo, tela, aviso,
+  const rodape = el('p', {id: 'rodape', hidden: true}), bCor = el('button', {className: 'cor', role: 'switch', textContent: 'Capas em cor', 'aria-checked': 'false', onclick: () => { emCor(!cores); guardarNoNavegador({cores}); }});
+  const raiz = el('div', {id: 'raiz'}, nevoa ? ceu : halo, tela, aviso,
     el('header', {}, el('div', {className: 'esq'}, el('div', {className: 'busca'}, q, achados), abas),
       el('div', {className: 'modo', role: 'group', 'aria-label': 'Visão'}, el('button', {textContent: 'Grafo', 'aria-pressed': 'true'}), el('button', {textContent: 'YouTube', 'aria-pressed': 'false', onclick: () => aoSair()}))),
-    dica, modoMapa, recado, filtros.caixa,
-    el('div', {className: 'zoom'}, bMais, el('button', {textContent: '+', 'aria-label': 'Aproximar', onclick: () => zoomEm(area().w / 2, alt / 2, 1.4)}), el('button', {textContent: '−', 'aria-label': 'Afastar', onclick: () => zoomEm(area().w / 2, alt / 2, 1 / 1.4)}), el('button', {textContent: 'Ver tudo', onclick: () => { fecharVideo(); sairDoTrilho(); voar(() => enquadrar(vis)); }})),
+    dica, rodape, modoMapa, recado, filtros.caixa,
+    el('div', {className: 'zoom'}, bCor, bMais, el('button', {textContent: '+', 'aria-label': 'Aproximar', onclick: () => zoomEm(area().w / 2, alt / 2, 1.4)}), el('button', {textContent: '−', 'aria-label': 'Afastar', onclick: () => zoomEm(area().w / 2, alt / 2, 1 / 1.4)}), el('button', {textContent: 'Ver tudo', onclick: () => { fecharVideo(); sairDoTrilho(); voar(() => enquadrar(vis)); }})),
     painel, toca);
   sombra.append(el('style', {textContent: ESTILO}), raiz);
 
@@ -38,9 +40,10 @@ function criar({aoSair, maisDaHome}) {
   let tocando = null, foco = false, idAgora = ''; // o que está no player, que pode não ser o vídeo aberto no painel
   let video = null, sobre = null, filtro = null, pedido = 0, mexeu = false, ativo = false, modelo = null, montado = false;
   let geracao = 0, canais = null, isolado = '', trilho = null, rotulos = []; // canais: guarda o mapa de vídeos enquanto o de canais está na tela
+  let cores = false; const emCor = sim => { cores = sim; bCor.setAttribute('aria-checked', sim); raiz.classList.toggle('comCor', sim); pintar(); };
   const temaDe = v => v.g?.mae || v.g?.nome || '', rolou = (v, x = .9) => v.prog >= x;
   const capa = (v, g) => v.canal ? v.foto || capa(v.videos[0]) : `https://i.ytimg.com/vi/${v.id}/${g || 'mqdefault'}.jpg`;
-  const cor = (v, a) => `rgba(${v.k},${a})`, estreito = () => larg <= 900;
+  const estreito = () => larg <= 900;
 
   function carregarModelo() {
     return modelo ||= Promise.all(['modelo/palavras.txt', 'modelo/pesos.bin'].map(a => fetch(browser.runtime.getURL(a))))
@@ -57,7 +60,7 @@ function criar({aoSair, maisDaHome}) {
   }
   function novoGrupo(membros, nome = '') { const g = {nome, fixo: true, x: 0, y: 0, n: 0}; membros.forEach(v => v.g = g); grupos.push(g); return g; }
   const temMais = () => { bMais.hidden = filtros.bPuxa.hidden = origem !== 'home' || !!canais || !!isolado; };
-  const contar = () => { grupos = [...new Set(vis.map(v => v.g))]; for (const g of grupos) g.membros = vis.filter(v => v.g === g); mostrarFiltros(); temMais(); extras.mudou(); };
+  const contar = () => { grupos = [...new Set(vis.map(v => v.g))]; for (const g of grupos) g.membros = vis.filter(v => v.g === g); const n = new Set(grupos.map(g => g.mae || g.nome).filter(Boolean)).size, par = (x, um, mais) => [el('b', {textContent: x}), ' ' + (x === 1 ? um : mais)]; rodape.hidden = !vis.length; rodape.replaceChildren(el('span', {}, ...(canais ? par(vis.length, 'canal', 'canais') : par(vis.length, 'vídeo', 'vídeos'))), ...(n > 1 ? [el('span', {}, ...par(n, 'assunto', 'assuntos'))] : [])); mostrarFiltros(); temMais(); extras.mudou(); };
   const mostrarFiltros = () => { if (!filtros.caixa.hidden) { const m = canais || {tudo, vis}; filtros.atualizar({tudo: m.tudo, vis: m.vis, esconde: escondidos, votos: [...votos.values()].reverse(), avisaYT, barrados: m.tudo.filter(barrado).length}); } };
   // divide em assuntos, reaproveitando os grupos que já estão no mapa
   function arrumar(lista) {
@@ -81,25 +84,9 @@ function criar({aoSair, maisDaHome}) {
   }
   // baixar como arquivo e só depois desenhar: assim o navegador deixa ler as cores
   async function carregarCapa(v) {
-    try { v.img = await createImageBitmap(await (await fetch(capa(v))).blob()); corDaCapa(v); } catch { const i = new Image(); i.onload = () => { v.img = i; pintar(); }; i.src = capa(v); }
+    try { v.img = await createImageBitmap(await (await fetch(capa(v))).blob()); } catch { const i = new Image(); i.onload = () => { v.img = i; pintar(); }; i.src = capa(v); }
     pintar();
   }
-  const miolo = document.createElement('canvas'); miolo.width = 32; miolo.height = 18; const mc = miolo.getContext('2d', {willReadFrequently: true});
-  function corDaCapa(v) {
-    try {
-      mc.drawImage(v.img, 0, 0, 32, 18); const d = mc.getImageData(0, 0, 32, 18).data, faixas = Array.from({length: 18}, () => [0, 0, 0, 0]);
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, M = Math.max(r, g, b), c = M - Math.min(r, g, b), w = (c * M) ** 1.5 + 1e-4;
-        const h = !c ? 0 : M === r ? ((g - b) / c + 6) % 6 : M === g ? (b - r) / c + 2 : (r - g) / c + 4, f = faixas[Math.min(17, h * 3 | 0)];
-        f[0] += r * w; f[1] += g * w; f[2] += b * w; f[3] += w;
-      }
-      const f = faixas.sort((a, b) => b[3] - a[3])[0], c = f.slice(0, 3).map(x => x / f[3]), M = Math.max(...c) || 1, m = Math.min(...c);
-      const sat = Math.min(.72, (M - m) / M), S0 = (M - m) / M || 1, alvo = Math.max(M, .78);
-      v.k = c.map(x => Math.round(255 * alvo * (1 - (1 - x / M) * sat / S0))); v.luz = null;
-      if (v === video) raiz.style.setProperty('--luz', v.k);
-    } catch { /* sem leitura de imagem, fica a cor neutra */ }
-  }
-
   /* chegada de vídeos da home, em levas */
   let ultima = Promise.resolve();
   function receber(lista) { for (const v of lista) daHome.set(v.id, v); if (origem !== 'home') return ultima; ultima = ultima.then(() => Promise.all([carregarModelo(), lembrado])).then(() => origem === 'home' && chegar(lista)).catch(e => console.error('[YouTube em grafo]', e)); return ultima; }
@@ -209,7 +196,7 @@ function criar({aoSair, maisDaHome}) {
   /* ---------- filtros, canais escondidos e guardados ---------- */
   const F = () => filtros.F, guardarNoNavegador = o => browser.storage.local.set(o).catch(e => console.warn('[YouTube em grafo] não consegui salvar:', e));
   let progresso = {};
-  const lembrado = browser.storage.local.get({filtros: null, escondidos: [], guardados: [], origens: {}, progresso: {}, fila: [], meses: {}, bolha: [], detalhes: {}, gosto: [], avisaYT: true}).then(r => { detalhes = r.detalhes; votos = new Map(r.gosto.map(x => [x.v.id, x])); avisaYT = r.avisaYT;
+  const lembrado = browser.storage.local.get({filtros: null, escondidos: [], guardados: [], origens: {}, progresso: {}, fila: [], meses: {}, bolha: [], detalhes: {}, gosto: [], avisaYT: true, cores: false}).then(r => { if (r.cores) emCor(true); detalhes = r.detalhes; votos = new Map(r.gosto.map(x => [x.v.id, x])); avisaYT = r.avisaYT;
     progresso = r.progresso; extras.lembrar(r); origens = r.origens; for (const v of r.guardados) delete v.fala;
     escondidos = r.escondidos; salvos = new Map(r.guardados.map(v => [v.id, v])); filtros.usar({...Filtros.VAZIO, ...r.filtros}, true); regra();
   }).catch(e => console.warn('[YouTube em grafo] não consegui ler o que estava salvo:', e));
@@ -405,7 +392,7 @@ function criar({aoSair, maisDaHome}) {
   /* ---------- câmera ---------- */
   const esq = () => !gaveta || estreito() ? 0 : 376;
   const topo = () => modoMapa.hidden ? 64 : 122;
-  const area = () => video ? (estreito() ? {x: 0, y: topo(), w: larg, h: alt * .44 - topo()} : {x: esq(), y: topo(), w: larg - esq() - painel.offsetWidth - 32, h: alt - topo()}) : {x: esq(), y: topo(), w: larg - esq(), h: alt - topo()};
+  const area = () => video ? (estreito() ? {x: 0, y: topo(), w: larg, h: alt * .44 - topo()} : {x: esq(), y: topo(), w: larg - esq() - painel.offsetWidth - 32, h: alt - topo() - 44}) : {x: esq(), y: topo(), w: larg - esq(), h: alt - topo() - 44};
   const px = (x, y) => [(x - cam.x) * cam.k + larg / 2, (y - cam.y) * cam.k + alt / 2];
   const mundo = (x, y) => [(x - larg / 2) / cam.k + cam.x, (y - alt / 2) / cam.k + cam.y];
   function enquadrar(lista, kMax = 1.6, folga = 60) {
@@ -429,19 +416,41 @@ function criar({aoSair, maisDaHome}) {
     const tem = dono[qual]; if (tem?.chave === chave) return tem.img; if (vagas <= 0) { falta = true; return tem?.img || null; }
     vagas--; forma.width = Math.max(1, Math.ceil(w * dpr)); forma.height = Math.max(1, Math.ceil(h * dpr)); fc.setTransform(dpr, 0, 0, dpr, 0, 0); faz(fc); tem?.img.close(); const img = forma.transferToImageBitmap(); dono[qual] = {chave, img}; return img;
   }
-  const degrau = w => 2 ** (Math.ceil(Math.log2(Math.min(320, Math.max(24, w))) * 2) / 2); // a capa é refeita só quando o tamanho muda bastante
-  const capaPronta = (v, w) => { const l = degrau(w), a = l * 9 / 16; return peca(v, 'pronta', v.img.width + '|' + l + '|' + dpr, l, a, c => { c.beginPath(); c.roundRect(0, 0, l, a, Math.min(8, w * .07) * l / w); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(v.img, 0, 0, l, a); }); };
+  const degrau = w => 2 ** (Math.ceil(Math.log2(Math.min(320, Math.max(24, w))) * 2) / 2); // a capa em cor é refeita só quando o tamanho muda bastante
+  const capaPronta = (v, w) => { const l = degrau(w), a = v.canal ? l : l * 9 / 16; return peca(v, 'pronta', v.img.width + '|' + l + '|' + dpr, l, a, c => { c.imageSmoothingQuality = 'high'; if (v.canal) { c.beginPath(); c.arc(l / 2, l / 2, l / 2, 0, 7); c.clip(); } recorte(c, v, l, a); }); };
+  const recorte = (c, v, l, a) => { const i = v.img; if (!v.canal) return c.drawImage(i, 0, 0, l, a); const m = Math.min(i.width, i.height); c.drawImage(i, (i.width - m) / 2, (i.height - m) / 2, m, m, 0, 0, l, a); };
+  /* A capa em pontos: cada um é tinta ou papel, e o que é bem vermelho vira o vermelho do mapa. Miúda, ganha dois tons no meio,
+     senão vira ruído. Só fica nítida no tamanho exato,
+     então enquanto o zoom anda vale a última e ela é refeita quando ele para. */
+  const chapa = document.createElement('canvas'), pc = chapa.getContext('2d', {willReadFrequently: true}); let andando = false;
+  function pontilhada(v, w) {
+    const passo = Math.max(1, Math.round(dpr * (w < 260 ? 1 : 2))), l = Math.max(8, Math.round(w * dpr / passo)), a = v.canal ? l : Math.round(l * 9 / 16), chave = v.img.width + '|' + l + '|' + passo, tem = v.pontos;
+    if (tem?.chave === chave) return tem; if (tem && andando || vagas <= 0) { falta = true; return tem || null; } vagas--;
+    chapa.width = l; chapa.height = a; pc.imageSmoothingQuality = 'high'; recorte(pc, v, l, a); let im; try { im = pc.getImageData(0, 0, l, a); } catch { v.soCor = true; return null; /* imagem de outro site: sem leitura, fica em cor */ } const d = im.data, n = l * a, luz = new Uint8Array(n), h = new Uint32Array(256);
+    for (let i = 0, j = 0; i < n; i++, j += 4) h[luz[i] = (d[j] * 54 + d[j + 1] * 183 + d[j + 2] * 19) >> 8]++;
+    let ini = 0, fim = 255; for (let s = 0; ini < 254 && (s += h[ini]) < n * .04;) ini++; for (let s = 0; fim > ini + 1 && (s += h[fim]) < n * .04;) fim--;
+    const vao = Math.max(40, fim - ini), r2 = (l / 2) ** 2, tons = w < 130 ? 3 : 1;
+    for (let y = 0, i = 0, j = 0; y < a; y++) for (let x = 0; x < l; x++, i++, j += 4) {
+      const c = Math.max(0, Math.min(1, (luz[i] - ini) / vao)), tom = (c * c * (3 - 2 * c) * .55 + c * .4) * tons, lim = (x * .7548776662 + y * .569840291) % 1, dentro = !v.canal || (x + .5 - l / 2) ** 2 + (y + .5 - a / 2) ** 2 < r2;
+      const rubro = tons < 2 && d[j] > 150 && d[j] - d[j + 1] > 100 && d[j] - d[j + 2] > 90, nivel = Math.min(tons, Math.floor(rubro ? Math.max(tom, .5) : tom) + ((rubro ? Math.max(tom, .5) : tom) % 1 > lim ? 1 : 0)) / tons; d[j + 3] = dentro ? 255 : 0;
+      if (rubro && nivel) { d[j] = 255; d[j + 1] = 74; d[j + 2] = 43; } else { d[j] = 13 + 217 * nivel; d[j + 1] = 13 + 212 * nivel; d[j + 2] = 14 + 199 * nivel; }
+    }
+    forma.width = l; forma.height = a; fc.putImageData(im, 0, 0); tem?.img.close(); return v.pontos = {chave, img: forma.transferToImageBitmap(), w: l * passo / dpr, h: a * passo / dpr};
+  }
   function letreiro(dono, qual, chave, linhas, fonte, passo, contorno, sombra) {
     if (dono[qual]?.chave === chave) return dono[qual]; if (vagas <= 0) { falta = true; return dono[qual] || null; }
     const ls = linhas(); ctx.font = fonte; const w = Math.max(...ls.map(l => ctx.measureText(l).width)) + 12, h = ls.length * passo + 14;
-    peca(dono, qual, chave, w, h, c => { c.font = fonte; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineJoin = 'round'; c.lineWidth = contorno; c.strokeStyle = sombra; c.fillStyle = '#efeae3'; ls.forEach((l, i) => { c.strokeText(l, w / 2, 5 + i * passo); c.fillText(l, w / 2, 5 + i * passo); }); });
+    peca(dono, qual, chave, w, h, c => { c.font = fonte; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineJoin = 'round'; c.lineWidth = contorno; c.strokeStyle = sombra; c.fillStyle = TINTA; ls.forEach((l, i) => { c.strokeText(l, w / 2, 5 + i * passo); c.fillText(l, w / 2, 5 + i * passo); }); });
     return Object.assign(dono[qual], {w, h});
   }
   document.fonts?.addEventListener?.('loadingdone', () => { letras++; pintar(); });
   const redondo = x => Math.round(x * dpr) / dpr;
-  function luzDe(v) {
-    if (v.luz) return v.luz; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d', {willReadFrequently: true}), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    r.addColorStop(0, cor(v, 1)); r.addColorStop(.5, cor(v, .3)); r.addColorStop(1, cor(v, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return v.luz = c;
+  const clarao = document.createElement('canvas'); { clarao.width = clarao.height = 64; const g = clarao.getContext('2d', {willReadFrequently: true}), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [p, a] of [[0, 1], [.3, .62], [.6, .22], [1, 0]]) r.addColorStop(p, `rgba(230,225,213,${a})`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+  // o nome do assunto, com quantos vídeos ele tem no expoente
+  function nomeDoGrupo(g, chave, fonte, corpo, n) {
+    if (g.letra?.chave === chave) return g.letra; if (vagas <= 0) { falta = true; return g.letra || null; } const w = g.larg + 60, h = corpo * 1.3 + 12;
+    peca(g, 'letra', chave, w, h, c => { c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.fillStyle = TINTA; c.strokeStyle = PAPEL; const y = 5 + corpo * .93; c.font = fonte; const meio = c.measureText(g.nome).width / 2; for (const pinta of ['strokeText', 'fillText']) { c.lineWidth = 9; c.font = fonte; c.fillStyle = TINTA; c[pinta](g.nome, w / 2, y); c.textAlign = 'left'; c.font = MONO; c.fillStyle = FRACA; c.lineWidth = 6; c[pinta](n, Math.round(w / 2 + meio + 4), Math.round(y - corpo * .5)); c.textAlign = 'center'; } });
+    return Object.assign(g.letra, {w, h});
   }
   function quebrar(txt, max, linhas) {
     const out = []; let l = '';
@@ -452,74 +461,81 @@ function criar({aoSair, maisDaHome}) {
   }
   // etiqueta pequena no canto da capa: posição na fila, ordem no caminho, quantos canais
   function selo(x, y, txt, claro) {
-    ctx.font = `500 12px ${FONTE}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const l = Math.max(20, ctx.measureText(txt).width + 12); ctx.globalAlpha = 1; ctx.fillStyle = claro ? '#efeae3' : '#191715'; ctx.strokeStyle = '#efeae3'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x - l / 2, y - 10, l, 20, 10); ctx.fill(); ctx.stroke(); ctx.fillStyle = claro ? '#191715' : '#efeae3'; ctx.fillText(txt, x, y + 1);
+    txt = txt.toUpperCase(); ctx.font = MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; const l = Math.max(18, Math.ceil(ctx.measureText(txt).width) + 10), x0 = redondo(x - l / 2), y0 = redondo(y - 9); ctx.globalAlpha = 1; ctx.fillStyle = TINTA; ctx.fillRect(x0, y0, l, 18); if (!claro) { ctx.fillStyle = PAPEL; ctx.fillRect(x0 + 1, y0 + 1, l - 2, 16); } ctx.fillStyle = claro ? PAPEL : TINTA; ctx.fillText(txt, redondo(x0 + l / 2), y0 + 13);
+  }
+  // moldura de 1 px, sempre em cima do pixel certo para não borrar
+  function moldura(x, y, w, h, folga, cor, traco = 1) { ctx.strokeStyle = cor; ctx.lineWidth = traco; const m = traco * dpr % 2 / 2 / dpr; ctx.strokeRect(redondo(x - w / 2 - folga) + m, redondo(y - h / 2 - folga) + m, redondo(w + folga * 2) - traco, redondo(h + folga * 2) - traco); }
+  // a capa parada é de pontos; a cor entra por cima quando ela interessa
+  function figura(v, x, y, w, h, forca) {
+    if (!v.img) return false; const p = v.cor < .98 && !v.soCor && pontilhada(v, w), c = (v.cor > .02 || v.soCor) && capaPronta(v, w); if (!p && !c) return false;
+    if (p) { ctx.globalAlpha = forca; const certo = Math.abs(p.w - w) < 3; ctx.imageSmoothingEnabled = !certo; certo ? ctx.drawImage(p.img, redondo(x - p.w / 2), redondo(y - p.h / 2), p.w, p.h) : ctx.drawImage(p.img, x - w / 2, y - h / 2, w, h); ctx.imageSmoothingEnabled = true; }
+    if (c) { ctx.globalAlpha = forca * (p ? v.cor : 1); ctx.drawImage(c, x - w / 2, y - h / 2, w, h); } return true;
   }
   function bola(v, x, y, r, perto) {
-    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#191715'; ctx.fill(); ctx.clip(); ctx.globalAlpha = v.a; const i = v.img; if (i) { const m = Math.min(i.width, i.height); ctx.drawImage(i, (i.width - m) / 2, (i.height - m) / 2, m, m, x - r, y - r, r * 2, r * 2); } else { ctx.fillStyle = cor(v, .5); ctx.fillRect(x - r, y - r, r * 2, r * 2); } ctx.restore();
-    ctx.globalAlpha = v.a; ctx.strokeStyle = perto ? '#efeae3' : cor(v, .7); ctx.lineWidth = perto ? 3 : 1.5; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = PAPEL; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 7); ctx.fill(); if (!figura(v, x, y, r * 2, r * 2, v.a)) { ctx.globalAlpha = v.a; ctx.fillStyle = TENUE; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = v.a; ctx.strokeStyle = perto ? TINTA : FRACA; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   }
+  let kAntes = 0, mudando = false;
   function desenhar() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, larg, alt);
     const foco = sobre || video, nos = trilho && !filtro && new Set(trilho.nos), acesa = v => filtro ? filtro.has(v) : nos && !sobre && !video ? nos.has(v) : !foco || v === foco || foco.viz.has(v);
-    for (const v of vis) v.a += ((acesa(v) ? 1 : .16) - v.a) * (calmo ? 1 : .22);
-    // o brilho é só um borrão: vai numa tela pequena, atrás, que o navegador estica
+    mudando = false; andando = Math.abs(cam.k - kAntes) > cam.k * 1e-4; kAntes = cam.k; const colorida = v => cores || v === foco || v === tocando || foco?.viz.has(v) || nos?.has(v);
+    for (const v of vis) { const a = (acesa(v) ? 1 : .16) - v.a, c = (colorida(v) ? 1 : 0) - (v.cor ||= 0); if (Math.abs(a) > .004 || Math.abs(c) > .004) mudando = true; v.a += a * (calmo ? 1 : .22); v.cor += c * (calmo ? 1 : .2); }
+    // onde há vídeos a névoa junta: vai numa tela pequena, que a névoa lê
     const e = 1 / BORRAO; hc.setTransform(1, 0, 0, 1, 0, 0); hc.globalCompositeOperation = 'source-over'; hc.clearRect(0, 0, halo.width, halo.height); hc.globalCompositeOperation = 'lighter';
     for (const v of vis) {
-      const [x, y] = px(v.x, v.y), r = v.w * cam.k * (v === foco ? 2.8 : 1.7); if (x + r < 0 || x - r > larg || y + r < 0 || y - r > alt) continue;
-      hc.globalAlpha = (v === foco ? .3 : .13) * v.a * v.nasc; hc.drawImage(luzDe(v), (x - r) * e, (y - r) * e, r * 2 * e, r * 2 * e);
+      const [x, y] = px(v.x, v.y), r = v.w * cam.k * (v === foco ? 2.6 : 1.9) + 12; if (x + r < 0 || x - r > larg || y + r < 0 || y - r > alt) continue;
+      hc.globalAlpha = (v === foco ? .6 : .3) * v.a * v.nasc; hc.drawImage(clarao, (x - r) * e, (y - r) * e, r * 2 * e, r * 2 * e);
     }
-    ctx.globalAlpha = 1;
+    nevoa?.(halo, FORCA); ctx.globalAlpha = 1; ctx.lineWidth = 1;
     for (const f of fios) {
       const {a, b, s} = f, [x1, y1] = px(a.x, a.y), [x2, y2] = px(b.x, b.y); if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > larg || Math.max(y1, y2) < 0 || Math.min(y1, y2) > alt) continue;
-      const vivo = foco && (a === foco || b === foco); ctx.lineWidth = Math.max(.7, (vivo ? 2.6 : 1.5) * s * Math.sqrt(cam.k));
-      if (vivo) { const g = ctx.createLinearGradient(x1, y1, x2, y2); g.addColorStop(0, cor(a, .95)); g.addColorStop(1, cor(b, .95)); ctx.globalAlpha = 1; ctx.strokeStyle = g; }
-      else { if (f.ka !== a.k || f.kb !== b.k) { f.ka = a.k; f.kb = b.k; f.tom = `rgb(${a.k.map((c, i) => Math.round((c + b.k[i]) / 2))})`; } ctx.globalAlpha = .55 * Math.min(a.a, b.a) * Math.min(a.nasc, b.nasc); ctx.strokeStyle = f.tom; }
+      const vivo = foco && (a === foco || b === foco); ctx.strokeStyle = TINTA; ctx.globalAlpha = vivo ? 1 : (.34 + .4 * s) * Math.min(a.a, b.a) * Math.min(a.nasc, b.nasc);
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     if (nos) { // o caminho da ponte, da sequência ou do passeio
-      ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(239,234,227,.85)'; ctx.beginPath(); let antes = null; for (const v of trilho.nos) { if (!v.vis) continue; const p = px(v.x, v.y); antes ? ctx.lineTo(...p) : ctx.moveTo(...p); antes = v; } ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = SINAL; ctx.beginPath(); let antes = null; for (const v of trilho.nos) { if (!v.vis) continue; const p = px(v.x, v.y); antes ? ctx.lineTo(...p) : ctx.moveTo(...p); antes = v; } ctx.stroke();
     }
     const ordem = foco ? [...vis].sort((a, b) => (a === foco) - (b === foco) || a.a - b.a) : vis;
     for (const v of ordem) {
       const z = v.nasc * (v === foco ? 1.18 : 1), w = v.w * cam.k * z, h = v.h * cam.k * z, [x, y] = px(v.x, v.y); if (x + w < 0 || x - w > larg || y + h < -60 || y - h - 60 > alt) continue;
       if (v.canal) { bola(v, x, y, w / 2, v === foco); continue; }
-      if (w < 15) { ctx.globalAlpha = v.a; ctx.fillStyle = cor(v, 1); ctx.beginPath(); ctx.arc(x, y, Math.max(2, w * .3), 0, 7); ctx.fill(); ctx.globalAlpha = 1; continue; }
-      const r = Math.min(8, w * .07);
-      if (v.copias) for (const n of [2, 1]) { ctx.globalAlpha = v.a * (n === 2 ? .35 : .6); ctx.fillStyle = cor(v, 1); ctx.beginPath(); ctx.roundRect(x - w / 2 + n * w * .035, y - h / 2 - n * h * .075, w * (1 - n * .07), h * .5, r); ctx.fill(); }
-      const claro = v.a * (v === foco || v === tocando || nos?.has(v) ? 1 : rolou(v) || v.visto && !v.prog ? .38 : v.prog > .02 ? .75 : 1), pronta = v.img && capaPronta(v, w); ctx.globalAlpha = 1;
-      if (claro < .99 || !pronta) { ctx.fillStyle = '#191715'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, r); ctx.fill(); }
-      ctx.globalAlpha = claro; if (pronta) ctx.drawImage(pronta, x - w / 2, y - h / 2, w, h); else { ctx.fillStyle = cor(v, .5); ctx.fill(); }
-      if (v.prog > .02 && !rolou(v)) { ctx.globalAlpha = v.a; const e = Math.max(2, h * .05), q = Math.min(e, r); ctx.fillStyle = 'rgba(25,23,21,.75)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y + h / 2 - e, w, e, [0, 0, q, q]); ctx.fill(); ctx.fillStyle = '#ee5b50'; ctx.beginPath(); ctx.roundRect(x - w / 2, y + h / 2 - e, w * v.prog, e, [0, 0, 0, q]); ctx.fill(); }
+      if (w < 15) { ctx.globalAlpha = v.a; ctx.fillStyle = TINTA; const e = redondo(Math.max(3, w * .5)); ctx.fillRect(redondo(x - e / 2), redondo(y - e / 2), e, e); ctx.globalAlpha = 1; continue; }
+      ctx.fillStyle = PAPEL; ctx.fillRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8); // o respiro entre a capa e a névoa
+      if (v.copias) for (const n of [2, 1]) { ctx.globalAlpha = v.a * (n === 2 ? .45 : .8); const f = Math.max(3, w * .035) * n; ctx.fillStyle = PAPEL; ctx.fillRect(x - w / 2 + f, y - h / 2 - f, w, h); moldura(x + f, y - f, w, h, 0, TINTA); }
+      const claro = v.a * (v === foco || v === tocando || nos?.has(v) ? 1 : rolou(v) || v.visto && !v.prog ? .38 : v.prog > .02 ? .75 : 1); if (v.copias) { ctx.globalAlpha = 1; ctx.fillStyle = PAPEL; ctx.fillRect(x - w / 2, y - h / 2, w, h); }
+      if (!figura(v, x, y, w, h, claro)) { ctx.globalAlpha = v.a; moldura(x, y, w, h, 0, TENUE); }
+      if (v.prog > .02 && !rolou(v)) { ctx.globalAlpha = v.a; const e = w > 90 ? 3 : 2, y0 = redondo(y + h / 2 - e); ctx.fillStyle = PAPEL; ctx.fillRect(x - w / 2, y0 - 1, w, e + 1); ctx.fillStyle = SINAL; ctx.fillRect(x - w / 2, y0, w * v.prog, e); }
       ctx.globalAlpha = 1;
-      if (v.crescendo) { ctx.strokeStyle = cor(v, 1); ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.roundRect(x - w / 2 - 6, y - h / 2 - 6, w + 12, h + 12, r + 6); ctx.stroke(); ctx.setLineDash([]); }
-      if (w > 30 && v.a > .4) { const n = extras.marca(v), t = nos ? trilho.livre ? 0 : trilho.nos.indexOf(v) + 1 : 0, f = extras.posicao(v); if (n) { ctx.strokeStyle = '#efeae3'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8, r + 4); ctx.stroke(); }
+      if (v.crescendo) { ctx.setLineDash([2, 4]); moldura(x, y, w, h, 7, TINTA); ctx.setLineDash([]); }
+      if (w > 30 && v.a > .4) { const n = extras.marca(v), t = nos ? trilho.livre ? 0 : trilho.nos.indexOf(v) + 1 : 0, f = extras.posicao(v); if (n) moldura(x, y, w, h, 5, TINTA, 2);
         if (n || t) selo(x - w / 2, y - h / 2, String(n || t), true); else if (f) selo(x - w / 2, y - h / 2, w > 90 ? `Fila ${f}` : String(f)); if (v.copias) selo(x + w / 2, y - h / 2, w > 90 ? `${v.copias.length + 1} canais` : `+${v.copias.length}`); }
-      if (v === foco) { ctx.strokeStyle = '#efeae3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, r + 3); ctx.stroke(); }
+      if (v === foco) moldura(x, y, w, h, 5, TINTA); if (v === tocando) { ctx.fillStyle = PAPEL; ctx.beginPath(); ctx.arc(x + w / 2, y - h / 2, 8, 0, 7); ctx.fill(); ctx.fillStyle = SINAL; ctx.beginPath(); ctx.arc(x + w / 2, y - h / 2, 4, 0, 7); ctx.fill(); }
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
     for (const v of ordem) {
       const w = v.w * cam.k * (v === foco ? 1.18 : 1); if (v === extras.espiado || v !== sobre && (w < (v.canal ? 30 : 104) || v.a < .5)) continue;
       const [x, y] = px(v.x, v.y); if (x < -200 || x > larg + 200 || y < -200 || y > alt + 50) continue;
       if (v !== sobre) {
-        const max = Math.max(100, w - w % 24), fonte = `400 13px ${FONTE}`, l = letreiro(v, 'letra', max + '|' + letras + '|' + dpr + '|' + nome(v), () => { ctx.font = fonte; return quebrar(nome(v), max, 2); }, fonte, 17, 4, 'rgba(25,23,21,.8)');
-        if (l) { ctx.globalAlpha = Math.min(1, v.a); ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y + v.h * cam.k * (v === foco ? .59 : .5) + 2), l.w, l.h); ctx.globalAlpha = 1; } continue;
+        const max = Math.max(100, w - w % 24), fonte = `400 15px ${FONTE}`, l = letreiro(v, 'letra', max + '|' + letras + '|' + dpr + '|' + nome(v), () => { ctx.font = fonte; return quebrar(nome(v), max, 2); }, fonte, 16, 5, PAPEL);
+        if (l) { ctx.globalAlpha = Math.min(1, v.a); ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y + v.h * cam.k * (v === foco ? .59 : .5) + (v === foco ? 7 : 2)), l.w, l.h); ctx.globalAlpha = 1; } continue;
       }
-      ctx.font = `400 13px ${FONTE}`; const ls = quebrar(nome(v), Math.max(v === sobre ? 190 : 100, w), 2), y0 = y + v.h * cam.k * (v === foco ? .59 : .5) + 7;
-      if (v === sobre) { const m = Math.max(...ls.map(l => ctx.measureText(l).width)); ctx.fillStyle = 'rgba(25,23,21,.94)'; ctx.beginPath(); ctx.roundRect(x - m / 2 - 8, y0 - 3, m + 16, ls.length * 17 + 6, 6); ctx.fill(); }
-      ctx.fillStyle = '#efeae3'; ctx.globalAlpha = Math.min(1, v.a); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(25,23,21,.8)'; ls.forEach((l, i) => ctx.fillText(l, x, y0 + i * 17)); ctx.globalAlpha = 1;
+      ctx.font = `400 15px ${FONTE}`; const ls = quebrar(nome(v), Math.max(v === sobre ? 190 : 100, w), 2), y0 = y + v.h * cam.k * (v === foco ? .59 : .5) + (v === foco ? 13 : 7);
+      if (v === sobre) { const m = Math.max(...ls.map(l => ctx.measureText(l).width)); ctx.fillStyle = PAPEL; ctx.fillRect(x - m / 2 - 8, y0 - 3, m + 16, ls.length * 16 + 8); }
+      ctx.fillStyle = TINTA; ctx.globalAlpha = Math.min(1, v.a); ls.forEach((l, i) => ctx.fillText(l, x, y0 + i * 16)); ctx.globalAlpha = 1;
     }
-    rotulos = []; const o = Math.max(0, Math.min(1, ((isolado ? 9 : 1.5) - cam.k) / .5)) * (foco || filtro || nos ? .25 : 1);
+    rotulos = []; const o = Math.max(0, Math.min(1, ((isolado ? 9 : 1.5) - cam.k) / .5)) * (foco || filtro || nos ? .38 : 1);
     if (o > 0) {
-      ctx.textBaseline = 'alphabetic'; const corpo = estreito() ? 14 : Math.round(Math.max(17, Math.min(30, 34 * cam.k))), fonte = `400 ${corpo}px ${FONTE}`; ctx.font = fonte;
+      ctx.textBaseline = 'alphabetic'; const corpo = estreito() ? 19 : Math.round(Math.max(20, Math.min(42, 34 * cam.k))), fonte = `400 ${corpo}px ${FONTE}`; ctx.font = fonte;
       const postos = [];
       for (const g of [...grupos].sort((a, b) => b.membros.length - a.membros.length)) {
         const m = g.nome ? g.membros : []; if (!m.length) continue;
         const cx = m.reduce((s, v) => s + v.x, 0) / m.length, topo = Math.min(...m.map(v => v.y - v.h / 2)), pe = Math.max(...m.map(v => v.y + v.h / 2));
-        const som = g.nome + corpo + letras; if (g.som !== som) { ctx.font = fonte; g.som = som; g.larg = ctx.measureText(g.nome).width; } const lg = g.larg / 2 / cam.k, at = 30 / cam.k, cobre = (y0, y1) => vis.filter(v => Math.abs(v.x - cx) < lg + v.w / 2 && v.y + v.h / 2 > y0 && v.y - v.h / 2 < y1).length;
-        const meia = lg * cam.k + 6, bate = y => postos.some(p => Math.abs(p[0] - x) < p[2] + meia && Math.abs(p[1] - y) < 28), x = px(cx, 0)[0], cima = px(0, topo)[1], pes = px(0, pe)[1] + 38;
-        let y = cobre(topo - at, topo - 1) > cobre(pe + 1, pe + at) ? pes : cima; if (bate(y)) y = y === cima ? pes : cima; if (bate(y)) continue; postos.push([x, y, meia]); if (o > .2) rotulos.push([x, y - 16, meia, g]);
-        const l = letreiro(g, 'letra', som + '|' + dpr, () => [g.nome], fonte, corpo, 6, 'rgba(25,23,21,.85)'); ctx.globalAlpha = o; if (l) ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y - 9 - corpo * .93 - 5), l.w, l.h); ctx.fillStyle = '#efeae3'; if (g === noRotulo) ctx.fillRect(x - meia + 6, y - 4, meia * 2 - 12, 2);
+        const som = g.nome + corpo + letras; if (g.som !== som) { ctx.font = fonte; g.som = som; g.larg = ctx.measureText(g.nome).width; } const lg = g.larg / 2 / cam.k, at = (corpo + 6) / cam.k, cobre = (y0, y1) => vis.filter(v => Math.abs(v.x - cx) < lg + v.w / 2 && v.y + v.h / 2 > y0 && v.y - v.h / 2 < y1).length;
+        const meia = lg * cam.k + 6, bate = y => postos.some(p => Math.abs(p[0] - x) < p[2] + meia && Math.abs(p[1] - y) < corpo + 6), x = px(cx, 0)[0], cima = px(0, topo)[1], pes = px(0, pe)[1] + corpo + 26;
+        let y = cobre(topo - at, topo - 1) > cobre(pe + 1, pe + at) ? pes : cima; if (bate(y)) y = y === cima ? pes : cima; if (bate(y)) continue; postos.push([x, y, meia]); if (o > .2) rotulos.push([x, y - 9 - corpo * .35, meia, g, corpo * .6]);
+        const n = String(m.length), l = nomeDoGrupo(g, som + '|' + dpr + '|' + n, fonte, corpo, n); ctx.globalAlpha = o; if (l) ctx.drawImage(l.img, redondo(x - l.w / 2), redondo(y - 9 - corpo * .93 - 5), l.w, l.h); ctx.fillStyle = TINTA; if (g === noRotulo) ctx.fillRect(redondo(x - meia + 6), redondo(y - 5), redondo(meia * 2 - 12), 1);
       }
       ctx.globalAlpha = 1;
     }
@@ -535,9 +551,11 @@ function criar({aoSair, maisDaHome}) {
       cam.k = voo.de.k * (d.k / voo.de.k) ** e; cam.x = voo.de.x + (d.x - voo.de.x) * e; cam.y = voo.de.y + (d.y - voo.de.y) * e;
       if (p >= 1 && calor < .06) voo = null; mais = true;
     }
-    const antes = vis.map(v => v.a); desenhar(); if (mais || falta || vis.some((v, i) => Math.abs(v.a - antes[i]) > .004)) pintar();
+    desenhar(); if (mais || falta || mudando) pintar();
   }
   function pintar() { if (ativo) pedido ||= requestAnimationFrame(quadro); }
+  // com o mapa parado, só a névoa anda, a 10 quadros por segundo. Com vídeo tocando ou a guia escondida, nem ela
+  const FORCA = .4; let brisa = 0; const ventar = () => { clearInterval(brisa); brisa = ativo && nevoa && !calmo ? setInterval(() => { if (!pedido && !document.hidden && !tocando) nevoa(null, FORCA); }, 100) : 0; };
 
   /* ---------- painel ---------- */
   const endereco = id => 'https://www.youtube.com/watch?v=' + id;
@@ -635,9 +653,9 @@ function criar({aoSair, maisDaHome}) {
   }
   function abrirVideo(v) {
     if (canais && !v.canal) verCanais(false); extras.espiar(null); if (video && video !== v) fecharVideo(); if (larg < 1200 && gaveta) abrirGaveta('');
-    if (v.canal) { video = v; sobre = null; filtro = null; mexeuDepois = false; raiz.classList.add('aberto'); dica.style.opacity = 0; raiz.style.setProperty('--luz', v.k); painel.hidden = false; painel.scrollTop = 0; painel.replaceChildren(...extras.painelDoCanal(v)); player(); return voar(() => enquadrar([v, ...v.viz.keys()], 1.8, 90), 700); }
+    if (v.canal) { video = v; sobre = null; filtro = null; mexeuDepois = false; raiz.classList.add('aberto'); dica.style.opacity = 0; painel.hidden = false; painel.scrollTop = 0; painel.replaceChildren(...extras.painelDoCanal(v)); player(); return voar(() => enquadrar([v, ...v.viz.keys()], 1.8, 90), 700); }
     if (!v.on) { const pai = vis.find(u => u.viz.has(v)) || vis[0]; v.g ||= pai?.g || novoGrupo([v]); mostrar(v, (pai?.x || 0) + 40, (pai?.y || 0) + 40); ligarAoMapa(v, 3); contar(); calor = Math.max(calor, .4); }
-    video = v; sobre = null; filtro = null; mexeuDepois = false; if (!v.vis) { refazerVisiveis(); contar(); } raiz.classList.add('aberto'); dica.style.opacity = 0; raiz.style.setProperty('--luz', v.k); painel.hidden = false; painel.scrollTop = 0;
+    video = v; sobre = null; filtro = null; mexeuDepois = false; if (!v.vis) { refazerVisiveis(); contar(); } raiz.classList.add('aberto'); dica.style.opacity = 0; painel.hidden = false; painel.scrollTop = 0;
     const tv = tocando === v ? el('div', {className: 'tela presa'}) : cartaz(v);
     const bGostei = el('button', {className: 'acao', textContent: 'Gostei', title: 'Mais vídeos como este, aqui e no YouTube', onclick: () => votar(v, 1)}), bMenos = el('button', {className: 'acao', textContent: 'Menos como este', title: 'Tira este e os quase iguais, e avisa o YouTube', onclick: () => votar(v, -1)}); pintarVoto = () => { bGostei.setAttribute('aria-pressed', voto(v) > 0); bMenos.setAttribute('aria-pressed', voto(v) < 0); }; pintarVoto();
     const caixa = el('div', {className: 'itens'}), bGuarda = el('button', {className: 'acao', onclick: () => { guardar(v); pintaGuarda(); }}), bEspera = el('button', {className: 'acao', textContent: extras.naFila(v) ? 'Na fila' : 'Pôr na fila', onclick: () => { extras.alternarFila(v); bEspera.textContent = extras.naFila(v) ? 'Na fila' : 'Pôr na fila'; }}), bOutras = el('button', {className: 'acao', textContent: 'Mais', 'aria-haspopup': 'menu', onclick: () => { const r = bOutras.getBoundingClientRect(); extras.abrirMenu(v, r.left, r.bottom + 6, bOutras); }}), pintaGuarda = () => { const s = salvos.has(v.id); bGuarda.textContent = s ? 'Guardado' : 'Guardar'; bGuarda.setAttribute('aria-pressed', s); }; pintaGuarda();
@@ -694,7 +712,7 @@ function criar({aoSair, maisDaHome}) {
   /* ---------- mouse e toque ---------- */
   const dedos = new Map(); let pega = null, andou = 0, pinca = 0;
   function alvo(x, y) { const [mx, my] = mundo(x, y), f = 5 / cam.k; for (let i = vis.length - 1; i >= 0; i--) { const v = vis[i]; if (Math.abs(mx - v.x) < v.w / 2 + f && Math.abs(my - v.y) < v.h / 2 + f) return v; } return null; }
-  let noRotulo = null; const noNome = (x, y) => !canais && !isolado && rotulos.find(r => r[3].nome && Math.abs(x - r[0]) < r[2] && Math.abs(y - r[1]) < 17)?.[3] || null;
+  let noRotulo = null; const noNome = (x, y) => !canais && !isolado && rotulos.find(r => r[3].nome && Math.abs(x - r[0]) < r[2] && Math.abs(y - r[1]) < r[4])?.[3] || null;
   tela.onpointerdown = e => {
     extras.espiar(null); if (e.button) return; mexeu = true; tela.setPointerCapture(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); if (q.value || !achados.hidden) limparBusca(); q.blur();
     if (dedos.size === 1) { pega = alvo(e.clientX, e.clientY); andou = 0; } else { if (pega) pega.preso = false; pega = null; andou = 99; pinca = 0; }
@@ -717,7 +735,7 @@ function criar({aoSair, maisDaHome}) {
   tela.oncontextmenu = e => { const v = alvo(e.clientX, e.clientY); if (v && !v.canal) { e.preventDefault(); extras.abrirMenu(v, e.clientX, e.clientY); } };
   tela.onpointerleave = () => { extras.espiar(null); if (sobre) { sobre = null; pintar(); } };
   tela.addEventListener('wheel', e => { e.preventDefault(); extras.espiar(null); mexeuDepois = true; zoomEm(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : e.deltaMode ? .05 : .0014))); }, {passive: false});
-  function medir() { dpr = Math.min(2, devicePixelRatio || 1); larg = innerWidth; alt = innerHeight; tela.width = larg * dpr; tela.height = alt * dpr; halo.width = Math.ceil(larg / BORRAO); halo.height = Math.ceil(alt / BORRAO); if (vis.length && !mexeu) Object.assign(cam, enquadrar(vis)); pintar(); }
+  function medir() { dpr = Math.min(2, devicePixelRatio || 1); larg = innerWidth; alt = innerHeight; tela.width = larg * dpr; tela.height = alt * dpr; halo.width = Math.ceil(larg / BORRAO); halo.height = Math.ceil(alt / BORRAO); ceu.width = Math.ceil(larg / PONTO); ceu.height = Math.ceil(alt / PONTO); if (vis.length && !mexeu) Object.assign(cam, enquadrar(vis)); pintar(); }
   addEventListener('resize', () => ativo && medir());
 
   const extras = Extras.criar({el, item, nome, raiz, sombra, painel, abas, faixa: modoMapa, gavetas, calmo, dizer, PAUSADO, conhecidos, conhecer, conferir, cam, px, area, capa, quando, retrato, temaDe, copia, brotos, daHome, F, guardarNoNavegador, carregarModelo, lerPagina, buscarParecidos, candidatosDe: async v => v.fila ||= await candidatos(v), passaFiltro: v => passa.filtro(v), salvo: v => salvos.has(v.id),
@@ -725,8 +743,8 @@ function criar({aoSair, maisDaHome}) {
     get vis() { return vis; }, get videos() { return (canais || {tudo}).tudo; }, get video() { return video; }, get tocando() { return tocando; }, get gaveta() { return gaveta; }, get isolado() { return isolado; }, get origem() { return origem; }, get canais() { return !!canais; }, get trilho() { return trilho; }, set trilho(t) { trilho = t; extras.mudou(); }, set mexeu(m) { mexeu = m; }});
   return {
     get aberto() { return ativo; }, receber,
-    abrir() { if (ativo) return; ativo = true; pedir(); document.documentElement.append(casa); medir(); carregarModelo(); },
-    fechar() { ativo = false; extras.espiar(null); parar(); fecharVideo(); limparBusca(); casa.remove(); },
+    abrir() { if (ativo) return; ativo = true; pedir(); document.documentElement.append(casa); medir(); ventar(); Letras.carregar().then(() => { letras++; pintar(); }); carregarModelo(); },
+    fechar() { ativo = false; ventar(); extras.espiar(null); parar(); fecharVideo(); limparBusca(); casa.remove(); },
     vazio() { if (!montado) avisar('Sua home não mostrou nenhum vídeo. Se você não entrou na conta, entre pelo YouTube normal. Também dá para buscar um assunto aqui em cima.', true); },
     _estado: () => ({vis, grupos, fios, video, cam, px, sombra, abrirVideo, buscarFora, conhecidos})
   };

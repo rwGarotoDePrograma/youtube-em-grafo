@@ -68,8 +68,10 @@ var YouTube = (() => {
     }
     return [...r.values()];
   }
-  // acha o objeto depois de "ytInitialData =" contando chaves, sem executar nada
+  /* Os dados da página, sem executar nada. Desde 26/12/2026 o YouTube manda numa etiqueta própria;
+     quem ainda recebe a página antiga tem "ytInitialData = {…}", e aí é contar chaves até fechar. */
   function inicial(html) {
+    const nova = /<script[^>]*\bid="yt-initial-data"[^>]*>/.exec(html); if (nova) { const i = nova.index + nova[0].length, f = html.indexOf('</script>', i); try { return JSON.parse(html.slice(i, f < 0 ? undefined : f)); } catch { /* tenta do jeito antigo */ } }
     const m = /ytInitialData["'\]]*\s*=\s*(?=\{)/.exec(html); if (!m) return null;
     const i = m.index + m[0].length; let n = 0, s = false;
     for (let j = i; j < html.length; j++) {

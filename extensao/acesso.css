@@ -1,9 +1,12 @@
-body{margin:0;min-height:100vh;display:grid;align-items:center;background:#14110e;color:#efe7dc;font:16px/1.5 system-ui,sans-serif}
-main{max-width:430px;padding:32px;margin-left:12vw}
-img{width:48px;height:48px}
-h1{font-size:30px;line-height:1.15;margin:20px 0 10px;font-weight:650}
-p{margin:0 0 24px;color:#b9ac9b}
-button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:8px;background:#efe7dc;color:#14110e;cursor:pointer}
-button:hover{background:#fff}button:focus-visible{outline:2px solid #e8a23d;outline-offset:3px}
-#aviso{margin-top:18px}
-@media(max-width:640px){main{margin-left:0;padding:24px}}
+@font-face{font-family:'grafo serifa';src:url(fontes/serifa.ttf);font-weight:200 800}
+@font-face{font-family:'grafo serifa';src:url(fontes/serifa-italica.ttf);font-weight:200 800;font-style:italic}
+@font-face{font-family:'grafo mono';src:url(fontes/mono.otf)}
+body{margin:0;min-height:100vh;display:grid;align-items:center;background:#0d0d0e;color:#e6e1d5;font:21px/1.35 'grafo serifa',Georgia,serif}
+main{max-width:520px;padding:32px;margin-left:12vw}
+img{width:44px;height:44px;display:block}
+h1{font-size:52px;line-height:1.02;letter-spacing:-.015em;margin:26px 0 14px;font-weight:400}
+p{margin:0 0 30px;color:#948f85;font-style:italic}
+button{font:11px/16px 'grafo mono',monospace;text-transform:uppercase;padding:13px 20px;border:1px solid #e6e1d5;border-radius:0;background:none;color:inherit;cursor:pointer;transition:background .14s,color .14s}
+button:hover{background:#e6e1d5;color:#0d0d0e}button:focus-visible{outline:2px solid #ff4a2b;outline-offset:3px}
+#aviso{margin-top:22px}
+@media(max-width:640px){main{margin-left:0;padding:24px}h1{font-size:40px}}

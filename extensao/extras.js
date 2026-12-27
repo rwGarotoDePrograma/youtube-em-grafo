@@ -233,14 +233,28 @@ function criar(g) {
 
   /* ---------- espiar ---------- */
   const cartao = el('div', {id: 'espia', hidden: true, 'aria-hidden': 'true'}); let espiado = null, relogios = [];
+  /* A prévia toca trechos do vídeo. Enquanto tocam, os quadros ficam guardados em tamanho pequeno; depois o cartão repete deles, sem baixar nada de novo. */
+  let rolo = [], repete = 0; const minutos = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s % 60)).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+  function soltarRolo() { if (rolo.length || repete) { clearInterval(repete); repete = 0; rolo.forEach(r => r.img.close()); rolo = []; } YouTube.pararTrechos(); }
+  async function rodar(v, caixa) {
+    const c = el('canvas', {width: 300, height: 169}), x = c.getContext('2d'), hora = el('span', {className: 'hora'}), barras = el('div', {className: 'pedacos'}); let n = 0;
+    const legenda = (i, de, t) => { if (!n) { n = de; barras.replaceChildren(...Array.from({length: de > 1 ? de : 0}, () => el('i'))); caixa.append(c, hora, barras); } hora.textContent = minutos(t); [...barras.children].forEach((b, k) => b.toggleAttribute('aceso', k === i)); };
+    const vale = () => espiado === v && caixa.isConnected; let ultimo = 0;
+    await YouTube.trechos(v.id, v.d, (filme, i, de, t) => {
+      const w = filme.videoWidth, h = filme.videoHeight; if (!vale() || !w) return; const r = Math.min(300 / w, 169 / h), L = w * r, A = h * r; // vídeo em pé fica inteiro, com as laterais pretas
+      x.fillStyle = '#000'; x.fillRect(0, 0, 300, 169); x.drawImage(filme, (300 - L) / 2, (169 - A) / 2, L, A); legenda(i, de, t);
+      const agora = Date.now(); if (agora - ultimo > 90 && rolo.length < 110) { ultimo = agora; createImageBitmap(c).then(img => vale() ? rolo.push({img, i, de, t}) : img.close()); }
+    });
+    if (!vale() || rolo.length < 8) return; let k = 0; repete = setInterval(() => { const q = rolo[k++ % rolo.length]; if (q) { x.drawImage(q.img, 0, 0); legenda(q.i, q.de, q.t); } }, 100);
+  }
   const primeira = s => { const f = /^.{30,220}?[.!?…](?=\s|$)/s.exec(s)?.[0] || s; return f.length > 220 ? f.slice(0, 210).replace(/\s+\S*$/, '') + '…' : f; };
   function espiar(v) {
-    relogios.forEach(clearTimeout); relogios = []; if (espiado && espiado !== v) { espiado = null; cartao.hidden = true; } if (!v || v.canal || mao && mao.nos.length > 2) return; relogios.push(setTimeout(() => mostrarEspia(v), 380));
+    relogios.forEach(clearTimeout); relogios = []; if (espiado && espiado !== v) { espiado = null; cartao.hidden = true; soltarRolo(); } if (!v || v.canal || mao && mao.nos.length > 2) return; relogios.push(setTimeout(() => mostrarEspia(v), 380));
   }
   function mostrarEspia(v) {
-    espiado = v; const fotos = ['hq1', 'hq2', 'hq3'].map(q => el('img', {src: g.capa(v, q), alt: ''})), txt = el('p', {className: 'frase'}), por = () => { const r = v.resumo || v.det && {texto: v.det.txt}; txt.textContent = r ? r.texto ? primeira(r.texto) : 'Sem descrição do autor.' : 'Lendo do que se trata…'; lugarDoCartao(v); };
-    cartao.replaceChildren(el('div', {className: 'fotos' + (g.calmo ? ' parada' : '')}, ...fotos), el('div', {className: 'dentro'}, el('b', {textContent: nome(v)}), el('small', {textContent: [v.c, v.dur, g.quando(v), v.prog > .02 && v.prog < .9 ? `você viu ${Math.round(v.prog * 100)}%` : v.visto ? 'já visto' : '', v.copias ? `mais ${v.copias.length} ${v.copias.length > 1 ? 'canais' : 'canal'} com a mesma notícia` : ''].filter(Boolean).join(' · ')}), txt));
-    cartao.hidden = false; por(); g.pintar(); if (v.resumo || v.det) return; if (YouTube.cansado()) { txt.textContent = ''; return; }
+    espiado = v; const fotos = el('div', {className: 'fotos'}, el('img', {src: g.capa(v), alt: ''})), txt = el('p', {className: 'frase'}), por = () => { const r = v.resumo || v.det && {texto: v.det.txt}; txt.textContent = r ? r.texto ? primeira(r.texto) : 'Sem descrição do autor.' : 'Lendo do que se trata…'; lugarDoCartao(v); };
+    cartao.replaceChildren(fotos, el('div', {className: 'dentro'}, el('b', {textContent: nome(v)}), el('small', {textContent: [v.c, v.dur, g.quando(v), v.prog > .02 && v.prog < .9 ? `você viu ${Math.round(v.prog * 100)}%` : v.visto ? 'já visto' : '', v.copias ? `mais ${v.copias.length} ${v.copias.length > 1 ? 'canais' : 'canal'} com a mesma notícia` : ''].filter(Boolean).join(' · ')}), txt));
+    cartao.hidden = false; por(); g.pintar(); soltarRolo(); if (!g.calmo && g.tocando !== v) rodar(v, fotos); if (v.resumo || v.det) return; if (YouTube.cansado()) { txt.textContent = ''; return; }
     relogios.push(setTimeout(() => g.lerPagina(v).then(() => espiado === v && por(), () => { if (espiado === v) txt.textContent = ''; }), 200));
   }
   function lugarDoCartao(v) {

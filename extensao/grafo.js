@@ -726,7 +726,7 @@ function criar({aoSair, maisDaHome}) {
   return {
     get aberto() { return ativo; }, receber,
     abrir() { if (ativo) return; ativo = true; pedir(); document.documentElement.append(casa); medir(); carregarModelo(); },
-    fechar() { ativo = false; parar(); fecharVideo(); limparBusca(); casa.remove(); },
+    fechar() { ativo = false; extras.espiar(null); parar(); fecharVideo(); limparBusca(); casa.remove(); },
     vazio() { if (!montado) avisar('Sua home não mostrou nenhum vídeo. Se você não entrou na conta, entre pelo YouTube normal. Também dá para buscar um assunto aqui em cima.', true); },
     _estado: () => ({vis, grupos, fios, video, cam, px, sombra, abrirVideo, buscarFora, conhecidos})
   };

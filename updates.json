@@ -3,9 +3,9 @@
     "youtube-em-grafo@pandora.local": {
       "updates": [
         {
-          "version": "0.9.3",
-          "update_link": "https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/youtube-em-grafo-0.9.3.xpi",
-          "update_hash": "sha256:cffa7cdad3203e1b438d377f24494791e0f73e3da397adf587c4a5c9b96e2715",
+          "version": "0.9.4",
+          "update_link": "https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/youtube-em-grafo-0.9.4.xpi",
+          "update_hash": "sha256:8b1881e87953d06a1796966b91c861021309d4510b6a0ce4f93f5de7d12625f4",
           "applications": {
             "gecko": {
               "strict_min_version": "128.0"

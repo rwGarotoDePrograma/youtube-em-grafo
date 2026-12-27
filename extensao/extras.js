@@ -238,14 +238,14 @@ function criar(g) {
   function soltarRolo() { if (rolo.length || repete) { clearInterval(repete); repete = 0; rolo.forEach(r => r.img.close()); rolo = []; } YouTube.pararTrechos(); }
   async function rodar(v, caixa) {
     const c = el('canvas', {width: 300, height: 169}), x = c.getContext('2d'), hora = el('span', {className: 'hora'}), barras = el('div', {className: 'pedacos'}); let n = 0;
-    const legenda = (i, de, t) => { if (!n) { n = de; barras.replaceChildren(...Array.from({length: de > 1 ? de : 0}, () => el('i'))); caixa.append(c, hora, barras); } hora.textContent = minutos(t); [...barras.children].forEach((b, k) => b.toggleAttribute('aceso', k === i)); };
+    const legenda = (i, de, t, forte) => { if (!n) { n = de; barras.replaceChildren(...Array.from({length: de > 1 ? de : 0}, () => el('i'))); caixa.append(c, hora, barras); } hora.textContent = (forte ? 'Mais visto · ' : '') + minutos(t); [...barras.children].forEach((b, k) => b.toggleAttribute('aceso', k === i)); };
     const vale = () => espiado === v && caixa.isConnected; let ultimo = 0;
-    await YouTube.trechos(v.id, v.d, (filme, i, de, t) => {
+    await YouTube.trechos(v.id, v.d, (filme, i, de, t, forte) => {
       const w = filme.videoWidth, h = filme.videoHeight; if (!vale() || !w) return; const r = Math.min(300 / w, 169 / h), L = w * r, A = h * r; // vídeo em pé fica inteiro, com as laterais pretas
-      x.fillStyle = '#000'; x.fillRect(0, 0, 300, 169); x.drawImage(filme, (300 - L) / 2, (169 - A) / 2, L, A); legenda(i, de, t);
-      const agora = Date.now(); if (agora - ultimo > 90 && rolo.length < 110) { ultimo = agora; createImageBitmap(c).then(img => vale() ? rolo.push({img, i, de, t}) : img.close()); }
+      x.fillStyle = '#000'; x.fillRect(0, 0, 300, 169); x.drawImage(filme, (300 - L) / 2, (169 - A) / 2, L, A); legenda(i, de, t, forte);
+      const agora = Date.now(); if (agora - ultimo > 90 && rolo.length < 110) { ultimo = agora; createImageBitmap(c).then(img => vale() ? rolo.push({img, i, de, t, forte}) : img.close()); }
     });
-    if (!vale() || rolo.length < 8) return; let k = 0; repete = setInterval(() => { const q = rolo[k++ % rolo.length]; if (q) { x.drawImage(q.img, 0, 0); legenda(q.i, q.de, q.t); } }, 100);
+    if (!vale() || rolo.length < 8) return; let k = 0; repete = setInterval(() => { const q = rolo[k++ % rolo.length]; if (q) { x.drawImage(q.img, 0, 0); legenda(q.i, q.de, q.t, q.forte); } }, 100);
   }
   const primeira = s => { const f = /^.{30,220}?[.!?…](?=\s|$)/s.exec(s)?.[0] || s; return f.length > 220 ? f.slice(0, 210).replace(/\s+\S*$/, '') + '…' : f; };
   function espiar(v) {

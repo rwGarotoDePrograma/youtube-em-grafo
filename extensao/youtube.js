@@ -115,7 +115,7 @@ var YouTube = (() => {
     // a página do vídeo traz o que a home esconde: o dia exato e o idioma falado
     extra.data = Date.parse(/"(?:publishDate|uploadDate)":"(\d{4}-[^"]+)"/.exec(html)?.[1]) || 0; extra.fala = falaDe(html); if (extra.id) try { extra.resumo = Resumo.de(html, d); } catch (e) { console.warn('[YouTube em grafo] resumo', e); } return d;
   }
-  const relacionados = async id => { const extra = {id}, d = await pagina('/watch?v=' + id, extra), l = achar(d.contents?.twoColumnWatchNextResults?.secondaryResults || d).filter(v => v.id !== id); return Object.assign(l, {extra}); };
+  const relacionados = async id => { const extra = {id}, d = await pagina('/watch?v=' + id, extra), l = achar(d.contents?.twoColumnWatchNextResults?.secondaryResults || d).filter(v => v.id !== id); guardaCalor(id, calorDe(d)); return Object.assign(l, {extra}); };
   const buscar = async q => achar((await pagina('/results?search_query=' + encodeURIComponent(q))).contents);
   /* Descrição, tags, categoria e dia exato de um vídeo, numa resposta de uns 4 KB (a página inteira passa de 1 MB). Não toca nada nem entra no histórico.
      Tem fila e pausa próprias: se o YouTube recusar só isto, o mapa segue com os títulos e a busca de parecidos continua funcionando. */
@@ -196,7 +196,31 @@ var YouTube = (() => {
   /* ---------- trechos do vídeo para a prévia ----------
      Usa o player mudo que a própria home tem para quando o mouse passa numa capa. Um vídeo por vez, uns 9 segundos ao todo;
      o YouTube recebe o mesmo aviso que recebe da prévia dele. Se vier anúncio, a prévia desiste e fica a capa. */
-  const CADA = 2.2; let vezTrecho = 0, naCapa = null, longeAte = 0;
+  let vezTrecho = 0, naCapa = null, picoParado = 0; const calores = new Map();
+  // o gráfico "Mais repetidos" que aparece em cima da barra do vídeo: cem pedaços, cada um com o quanto foi revisto
+  function calorDe(d) {
+    const l = (d?.frameworkUpdates?.entityBatchUpdate?.mutations || []).map(m => m.payload?.macroMarkersListEntity?.markersList).find(m => /HEATMAP/.test(m?.markerType)); if (!l?.markers?.length) return [];
+    const m = l.markers.map(x => ({t: x.startMillis / 1000, d: x.durationMillis / 1000, n: x.intensityScoreNormalized || 0})), selo = l.markersDecoration?.timedMarkerDecorations?.[0], meio = m.map(x => x.n).sort((a, b) => a - b)[m.length >> 1];
+    // o comecinho é sempre alto porque todo mundo passa por ele: não conta
+    const topos = m.filter((x, i) => i >= 4 && x.n > meio * 1.1 && x.n >= (m[i - 1]?.n ?? 0) && x.n >= (m[i + 1]?.n ?? 0)).sort((a, b) => b.n - a.n), fica = [], fim = m.at(-1).t + m.at(-1).d;
+    if (selo) { const de = selo.visibleTimeRangeStartMillis / 1000, ate = selo.visibleTimeRangeEndMillis / 1000, x = m.filter((x, i) => i >= 4 && x.t >= de && x.t <= ate).sort((a, b) => b.n - a.n)[0]; if (x) topos.unshift(x); }
+    for (const x of topos) if (fica.length < 3 && fica.every(y => Math.abs(y.t - x.t) > Math.max(8, fim * .07))) fica.push(x);
+    return fica.map(x => Math.max(0, Math.floor(x.t + x.d / 2 - 1.5)));
+  }
+  const guardaCalor = (id, l) => { calores.set(id, l); if (calores.size > 400) calores.delete(calores.keys().next().value); return l; };
+  // os momentos mais vistos, do mais forte ao mais fraco. Vazio quando o vídeo não tem o gráfico
+  async function picos(id) {
+    if (calores.has(id)) return calores.get(id); if (cansado() || Date.now() < picoParado) return [];
+    try {
+      const r = await fetch('/youtubei/v1/next?prettyPrint=false', {method: 'POST', credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(3000), headers: {'content-type': 'application/json'}, body: JSON.stringify({context: {client: {clientName: 'WEB', clientVersion: '2.20261220.00.00', hl: 'pt', gl: 'BR'}}, videoId: id})});
+      if (r.type === 'opaqueredirect' || r.status === 429) { picoParado = Date.now() + HORA; return []; } if (!r.ok) return [];
+      return guardaCalor(id, calorDe(await r.json()));
+    } catch { return []; }
+  }
+  // cada card da home guarda, separado do link, o endereço da prévia dele: é ali que se diz em que segundo ela começa
+  function enderecos(a) {
+    try { const f = a.closest('ytd-rich-item-renderer').wrappedJSObject.rawProps?.data; for (const k of f ? Object.getOwnPropertySymbols(f) : []) { const p = f[k]?.value?.content?.lockupViewModel?.itemPlayback?.inlinePlayerData; if (p) return ['onSelect', 'onVisible'].map(k => p[k]?.innertubeCommand).filter(c => c?.watchEndpoint); } } catch { /* o YouTube mudou por dentro: a prévia começa do início */ } return [];
+  }
   const doMouse = () => document.querySelector('ytd-video-preview .html5-video-player');
   const capaDe = id => [...document.querySelectorAll('ytd-rich-item-renderer a[href*="/watch?v="]')].find(a => a.querySelector('img') && !/[?&]list=/.test(a.href) && (!id || a.href.includes('v=' + id)));
   // o mapa fica na frente da home: estes avisos fazem as vezes do mouse passando na capa
@@ -207,25 +231,32 @@ var YouTube = (() => {
     naCapa = entra ? a : null;
   }
   const quieto = () => { if (naCapa) mouse(naCapa, false); try { doMouse()?.wrappedJSObject.pauseVideo?.(); } catch { /* ainda montando */ } };
-  // mostra(video, qual, quantos, instante) é chamado a cada quadro. Devolve quantos trechos tocou
+  // vídeo que não está na home não tem card para o mouse passar: o pedido vai direto ao player. Quando ele ainda não existe, ou ficou preso num anúncio, passar num card qualquer resolve
+  async function acorda(vale) {
+    const a = capaDe(); if (!a) return false; mouse(a, true); await ate(() => !vale() || doMouse()?.wrappedJSObject.getPlayerState?.() === 1, 4000); if (!vale()) return false;
+    mouse(a, false); await respira(120); return vale() && !!doMouse();
+  }
+  // mostra(video, qual, quantos, instante, maisVisto) é chamado a cada quadro. Devolve quantos trechos tocou
   async function trechos(id, dur, mostra) {
-    const meu = ++vezTrecho, vale = () => meu === vezTrecho, capa = capaDe(id); if (naCapa) mouse(naCapa, false); let feitos = 0;
+    const meu = ++vezTrecho, vale = () => meu === vezTrecho; if (naCapa) mouse(naCapa, false); let feitos = 0, fim = [], antes = [];
     try {
-      if (capa) mouse(capa, true); else if (!doMouse()) { const a = capaDe(); if (!a) return 0; mouse(a, true); }
-      const p = await ate(() => !vale() || doMouse(), 5000); if (!vale() || !p) return 0; const q = p.wrappedJSObject;
-      if (!capa) q.loadVideoByPlayerVars(cloneInto({video_id: id, start: Math.floor((dur || 0) * .12), autoplay: 1, is_inline_playback_no_ad: 1}, window));
-      const pronto = (ms, perto) => ate(() => { if (!vale() || p.classList.contains('ad-showing')) return true; const v = p.querySelector('video'); if (v && !v.muted) v.muted = true; return v && q.getVideoData?.().video_id === id && q.getPlayerState?.() === 1 && v.readyState > 2 && !v.seeking && !v.paused && (perto === undefined || Math.abs(v.currentTime - perto) < 4) && v; }, ms);
-      const v = await pronto(6000); if (!vale() || !v || v === true) return 0;
-      const toca = async (i, n) => { const de = v.currentTime, limite = Date.now() + CADA * 1000 + 900; while (vale() && v.currentTime - de < CADA && Date.now() < limite && !v.ended && !p.classList.contains('ad-showing')) { mostra(v, i, n, v.currentTime); await respira(66); } feitos++; };
-      const n = !dur || dur > 20 ? 4 : 2, inicio = v.currentTime; await toca(0, n);
-      for (let i = 1; i < n && vale(); i++) {
-        // tenta o meio do vídeo; quando o YouTube segura o que está longe, fica com o que já baixou e não insiste por 10 minutos
-        const longe = Math.floor((dur || 0) * [0, .36, .6, .82][i]); let ok = false;
-        if (dur > 45 && Date.now() > longeAte) { q.seekTo(longe, true); ok = await pronto(1500, longe); if (!vale() || ok === true) return feitos; if (!ok) longeAte = Date.now() + 6e5; }
-        if (!ok) { let fim = 0; for (let k = 0; k < v.buffered.length; k++) if (v.buffered.start(k) <= inicio + 1) fim = Math.max(fim, v.buffered.end(k)); const t = inicio + (fim - inicio - CADA - .5) * i / (n - 1); if (t < inicio + CADA) break; q.seekTo(t, true); ok = await pronto(1500, t); if (!vale() || ok === true) return feitos; if (!ok) break; }
-        await toca(i, n);
+      const fortes = await picos(id); if (!vale()) return 0; const capa = capaDe(id), quente = !!fortes.length;
+      // sem o gráfico, três pontos espalhados pelo vídeo
+      const pontos = quente ? fortes : dur > 45 ? [.15, .45, .75].map(x => Math.floor(dur * x)) : [0]; const cada = [0, 7, 4.5, 3.2][pontos.length];
+      if (capa) { fim = enderecos(capa); antes = fim.map(c => c.watchEndpoint); }
+      else if (!doMouse() && !await acorda(vale)) return 0;
+      for (const [i, onde] of pontos.entries()) {
+        if (capa) {
+          if (naCapa) { mouse(capa, false); await respira(60); if (!vale()) return feitos; }
+          fim.forEach((c, k) => { const O = window.wrappedJSObject.Object, w = O.assign(new O(), antes[k]); w.startTimeSeconds = onde; c.watchEndpoint = w; }); mouse(capa, true);
+        }
+        const p = await ate(() => !vale() || doMouse(), 5000); if (!vale() || !p) return feitos; const q = p.wrappedJSObject; const pede = () => q.loadVideoByPlayerVars(cloneInto({video_id: id, start: onde, autoplay: 1, is_inline_playback_no_ad: 1}, window));
+        if (!capa) { pede(); if (!await ate(() => !vale() || q.getVideoData?.().video_id === id, 1200)) { if (!await acorda(vale)) return feitos; pede(); } }
+        const v = await ate(() => { if (!vale() || p.classList.contains('ad-showing')) return true; const v = p.querySelector('video'); if (v && !v.muted) v.muted = true; return v && q.getVideoData?.().video_id === id && q.getPlayerState?.() === 1 && v.readyState > 2 && !v.seeking && !v.paused && (capa && !fim.length || Math.abs(v.currentTime - onde) < 4) && v; }, i ? 3000 : 6000);
+        if (!vale() || v === true) return feitos; if (!v) { if (i) continue; return 0; }
+        const certo = Math.abs(v.currentTime - onde) < 4, de = v.currentTime, limite = Date.now() + cada * 1000 + 900; while (vale() && v.currentTime - de < cada && Date.now() < limite && !v.ended && !p.classList.contains('ad-showing')) { mostra(v, i, certo ? pontos.length : 1, v.currentTime, quente && certo); await respira(66); } feitos++; if (!certo) break;
       }
-    } catch (e) { console.warn('[YouTube em grafo] trechos', e); } finally { if (vale()) quieto(); }
+    } catch (e) { console.warn('[YouTube em grafo] trechos', e); } finally { try { fim.forEach((c, k) => { c.watchEndpoint = antes[k]; }); } catch { /* o card saiu da página */ } if (vale()) quieto(); }
     return feitos;
   }
   function pararTrechos() { vezTrecho++; quieto(); }

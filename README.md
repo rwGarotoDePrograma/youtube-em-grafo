@@ -2,7 +2,7 @@
 
 Extensão para Zen e outros navegadores da família do Firefox. Mostra a home do YouTube como um mapa de vídeos ligados por assunto.
 
-<!-- baixar -->[Baixar a versão 0.9.4](https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/youtube-em-grafo-0.9.4.xpi)<!-- fim -->
+<!-- baixar -->[Baixar a versão 0.9.5](https://raw.githubusercontent.com/rwGarotoDePrograma/youtube-em-grafo/main/youtube-em-grafo-0.9.5.xpi)<!-- fim -->
 
 ## Instalar
 1. Abra `about:config`, procure `xpinstall.signatures.required` e deixe em `false`. Isso libera qualquer extensão sem assinatura da Mozilla, então só instale o que você confia. O Firefox comum ignora esse ajuste e não aceita esta extensão.

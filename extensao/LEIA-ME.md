@@ -47,7 +47,7 @@ Cada clique também avisa o YouTube, para mudar a sua home de verdade. Precisa e
 Entre pelo `+` das listas, pelo botão direito ou com Shift+clique no mapa. Quando um vídeo acaba, o próximo começa, inclusive em tela cheia. A fila continua lá depois de fechar o navegador.
 
 ## No mapa
-- Parar o mouse num vídeo toca, sem som, trechos dele e mostra a primeira frase do resumo. Os trechos costumam vir dos primeiros 35 segundos, porque o YouTube segura o resto na prévia. Em vídeos que não estão na sua home às vezes entra anúncio: aí fica só a capa.
+- Parar o mouse num vídeo toca, sem som, os momentos mais vistos dele (o gráfico "Mais repetidos" do YouTube), do mais forte ao mais fraco, e mostra a primeira frase do resumo. Vídeo sem esse gráfico, em geral novo ou com poucas visualizações, mostra três pontos espalhados. Em vídeos que não estão na sua home às vezes entra anúncio: aí a prévia para e fica só a capa.
 - Já visto fica apagado; visto pela metade ganha uma barra com o quanto você já viu.
 - A mesma notícia em vários canais vira um vídeo só, com o número de canais. Para ver todos: abra o vídeo, ou use "Separar os repetidos". Nos filtros dá para desligar isso.
 - Abrir um vídeo faz brotar os parecidos em volta, e cada broto pode crescer também. "Recolher" tira o que brotou. Passando de 240 vídeos, os brotos mais antigos sem uso saem sozinhos.
